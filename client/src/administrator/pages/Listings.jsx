@@ -54,7 +54,9 @@ import {
   isHttpUrl,
   isPosterPath,
   posterSrc,
+  programShort,
   safeHref,
+  STUDENT_PROGRAMS,
 } from "../../utils/listings";
 
 const PAGE_SIZE = 25;
@@ -108,6 +110,7 @@ const toForm = (listing, kind) => {
   const form = { sourceUrl: listing?.sourceUrl || "" };
   LISTING_FIELDS[kind].forEach((f) => {
     if (EVENT_DATE_KEYS.includes(f.key)) form[f.key] = eventDay(listing?.[f.key]);
+    else if (f.type === "programs") form[f.key] = listing?.[f.key] || [];
     else if (f.type === "date") form[f.key] = deadlineDay(listing?.[f.key]);
     else form[f.key] = listing?.[f.key] || "";
   });
@@ -120,6 +123,10 @@ const toForm = (listing, kind) => {
 const toPayload = (form, kind) => {
   const payload = {};
   LISTING_FIELDS[kind].forEach((f) => {
+    if (f.type === "programs") {
+      payload[f.key] = form[f.key] || [];
+      return;
+    }
     const value = (form[f.key] || "").trim();
     payload[f.key] = value || (f.required ? "" : null);
   });
@@ -147,6 +154,42 @@ const validate = (form, kind, isNew, publishing) => {
     }
   }
   return null;
+};
+
+// Which programs' students see the listing; none picked = every student.
+const ProgramsField = ({ value, onChange }) => {
+  const picked = Array.isArray(value) ? value : [];
+  const toggle = (name) =>
+    onChange(picked.includes(name) ? picked.filter((p) => p !== name) : [...picked, name]);
+  return (
+    <div>
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Show to students of">
+        {STUDENT_PROGRAMS.map((p) => {
+          const on = picked.includes(p.name);
+          return (
+            <button
+              key={p.name}
+              type="button"
+              onClick={() => toggle(p.name)}
+              aria-pressed={on}
+              title={p.name}
+              className="px-2.5 py-1 text-xs rounded-full border transition-colors focus-ring"
+              style={{
+                borderColor: on ? C.primary : C.border,
+                backgroundColor: on ? C.primary : "transparent",
+                color: on ? C.onPrimary : C.text,
+              }}
+            >
+              {p.short}
+            </button>
+          );
+        })}
+      </div>
+      <p className="text-xs mt-1" style={{ color: C.muted }}>
+        {picked.length ? `Only ${picked.map(programShort).join(", ")} students see this.` : "None picked: every student sees this."}
+      </p>
+    </div>
+  );
 };
 
 // Poster field: paste an image link or upload one; previews either.
@@ -450,11 +493,11 @@ const ListingEditor = ({ listing, kind, submitting, onClose, onSaved, onDeleted 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {fields.map((f) => {
                 const value = form[f.key] || "";
-                const wide = f.long || f.key === "title" || f.type === "url" || f.type === "poster";
+                const wide = f.long || f.key === "title" || ["url", "poster", "programs"].includes(f.type);
                 return (
                   <div key={f.key} className={wide ? "sm:col-span-2" : ""}>
                     <label
-                      htmlFor={f.type === "poster" ? undefined : `${fieldId}-${f.key}`}
+                      htmlFor={["poster", "programs"].includes(f.type) ? undefined : `${fieldId}-${f.key}`}
                       className="flex items-baseline justify-between text-xs font-medium mb-1"
                       style={{ color: C.muted }}
                     >
@@ -473,6 +516,11 @@ const ListingEditor = ({ listing, kind, submitting, onClose, onSaved, onDeleted 
                     </label>
                     {f.type === "poster" ? (
                       <PosterField
+                        value={value}
+                        onChange={(v) => setForm((cur) => ({ ...cur, [f.key]: v }))}
+                      />
+                    ) : f.type === "programs" ? (
+                      <ProgramsField
                         value={value}
                         onChange={(v) => setForm((cur) => ({ ...cur, [f.key]: v }))}
                       />
@@ -1208,6 +1256,7 @@ const Listings = () => {
                       </div>
                       <div className="text-xs truncate" style={{ color: C.muted }}>
                         {l.organization || "—"}
+                        {l.programs?.length > 0 && ` · For ${l.programs.map(programShort).join(", ")}`}
                       </div>
                     </div>
                   </AdminTableCell>

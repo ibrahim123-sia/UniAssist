@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { STUDENT_PROGRAMS } from "../utils/programs.js";
 
 // Jobs, scholarships and events posted by the admin — scraped from a link
 // (Python /listings/extract) or entered by hand. Students only ever see
@@ -94,6 +95,12 @@ const listingSchema = new mongoose.Schema(
     amount: optionalString("amount"),
     eligibility: optionalString("eligibility"),
     degreeLevel: optionalString("degreeLevel"),
+    // Jobs + scholarships: the programs whose students see it. Empty = every
+    // student.
+    programs: {
+      type: [{ type: String, enum: STUDENT_PROGRAMS }],
+      default: [],
+    },
     // Event only. `organization` = organizer, `location` = venue ("Online"
     // allowed), `applyUrl` = registration link, `deadline` = registration
     // deadline (optional).
@@ -131,6 +138,9 @@ listingSchema.pre("validate", function () {
     for (const key of EVENT_FIELDS) {
       if (this[key] !== null && this[key] !== undefined) this[key] = null;
     }
+  } else if (this.programs?.length) {
+    // Events are for everyone.
+    this.programs = [];
   }
 });
 

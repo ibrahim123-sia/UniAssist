@@ -103,12 +103,24 @@ export const KIND_LABELS = {
   event: { one: "Event", many: "Events" },
 };
 
+// Programs a student registers under (same names as the server). A job or
+// scholarship tagged with some of them is shown only to those students.
+export const STUDENT_PROGRAMS = [
+  { name: "BS Computer Science", short: "BSCS" },
+  { name: "BS Artificial Intelligence", short: "BSAI" },
+  { name: "BS Software Engineering", short: "BSSE" },
+  { name: "BS Business Computing", short: "BSBC" },
+];
+
+export const programShort = (name) => STUDENT_PROGRAMS.find((p) => p.name === name)?.short || name;
+
 // Editable listing fields per kind, in form order. `long` → textarea.
 const COMMON_TOP = [
   { key: "title", label: "Title", required: true, max: 200 },
   { key: "organization", label: "Organization", max: 200 },
   { key: "location", label: "Location" },
   { key: "deadline", label: "Deadline", type: "date" },
+  { key: "programs", label: "Show to students of", type: "programs" },
 ];
 
 const COMMON_BOTTOM = [

@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import User, { EMAIL_REGEX } from "../models/User.js";
 import LoginEvent from "../models/LoginEvent.js";
 import { deleteUpload } from "../services/fileStore.js";
+import { PROGRAM_CODES } from "../utils/programs.js";
 import {
   transporter,
   escapeHtml,
@@ -32,13 +33,6 @@ const LOCK_DURATION_MS = 15 * 60 * 1000;
 // Examples: sp23bscs0178@maju.edu.pk, fa24bsai1234@maju.edu.pk
 const MAJU_EMAIL_REGEX = /^(sp|fa)(\d{2})(bscs|bsai|bsse|bsbc)([0-9]{4})@maju\.edu\.pk$/i;
 const FIRST_INTAKE_YEAR = 20;
-
-const PROGRAM_CODES = {
-  'bscs': 'BS Computer Science',
-  'bsai': 'BS Artificial Intelligence',
-  'bsse': 'BS Software Engineering',
-  'bsbc': 'BS Business Computing'
-};
 
 const validateMajuEmail = (email) => {
   if (typeof email !== "string") return { isValid: false, error: "Invalid email format" };

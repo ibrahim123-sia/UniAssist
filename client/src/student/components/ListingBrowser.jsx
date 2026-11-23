@@ -15,7 +15,7 @@ import {
 import { fetchListings } from "../../redux/slices/listingSlice";
 import AdminModal from "../../administrator/components/AdminModal";
 import { useDebouncedSearch } from "../../administrator/utils/useDebouncedSearch";
-import { KIND_LABELS, deadlineInfo, eventInfo, posterSrc, safeHref, sameUrl } from "../../utils/listings";
+import { KIND_LABELS, deadlineInfo, eventInfo, posterSrc, programShort, safeHref, sameUrl } from "../../utils/listings";
 
 const PAGE_SIZE = 20;
 
@@ -50,7 +50,9 @@ const tagsFor = (l, kind) =>
   ((l.kind || kind) === "scholarship"
     ? [l.fundingType, l.amount, l.degreeLevel]
     : [l.employmentType, l.salary]
-  ).filter(Boolean);
+  )
+    .concat(l.programs?.length ? `For ${l.programs.map(programShort).join(", ")}` : [])
+    .filter(Boolean);
 
 const DeadlineChip = ({ deadline }) => {
   const info = deadlineInfo(deadline);
@@ -169,6 +171,7 @@ const feedQuery = (kind, search, showOld, offset) => ({
 const ListingBrowser = ({ kind }) => {
   const dispatch = useDispatch();
   const feed = useSelector((s) => s.listing[kind]);
+  const program = useSelector((s) => (s.auth.user?.role === "student" ? s.auth.user.program : null));
   const { input, setInput, search } = useDebouncedSearch();
   // Jobs/scholarships: "Show closed" deadlines. Events: the Past tab.
   const [showOld, setShowOld] = useState(false);
@@ -205,6 +208,7 @@ const ListingBrowser = ({ kind }) => {
           </h1>
           <p className="text-sm mt-1 text-muted">
             {copy.subtitle}
+            {program && !isEvent && <>, picked for {program} students</>}
           </p>
         </div>
 

@@ -14,6 +14,7 @@ import { deleteUpload } from "../services/fileStore.js";
 import { extractListing, startExtractJob, getExtractJob } from "../services/pythonClient.js";
 import { escapeRegex } from "../utils/regex.js";
 import { withKeyLock } from "../utils/keyedLock.js";
+import { STUDENT_PROGRAMS } from "../utils/programs.js";
 
 // Every admin-editable field (besides `status`, handled separately).
 const TEXT_FIELDS = [
@@ -108,6 +109,13 @@ function pickListingFields(body) {
     const date = parseDeadline(body[key]);
     if (date === undefined) return { error: `${key} must be a date (YYYY-MM-DD or ISO 8601) or null` };
     fields[key] = date;
+  }
+  if ("programs" in body) {
+    const programs = body.programs ?? [];
+    if (!Array.isArray(programs) || programs.some((p) => !STUDENT_PROGRAMS.includes(p))) {
+      return { error: `programs must be a list of: ${STUDENT_PROGRAMS.join(", ")}` };
+    }
+    fields.programs = [...new Set(programs)];
   }
   if ("kind" in body) {
     if (!LISTING_KINDS.includes(body.kind)) return { error: KIND_ERROR };
@@ -624,6 +632,13 @@ export const uploadListingPoster = (req, res) => {
 // Internal bookkeeping students don't need.
 const PUBLIC_PROJECTION = { createdBy: 0, extractedBy: 0, __v: 0 };
 
+// A student only sees the jobs/scholarships meant for their program, plus
+// those open to everyone. Staff, admins and students without a program see all.
+const programClause = (user) => {
+  if (user?.role !== "student" || !user.program) return null;
+  return { $or: [{ programs: { $exists: false } }, { programs: { $size: 0 } }, { programs: user.program }] };
+};
+
 const searchClause = (search) => {
   if (typeof search !== "string" || !search.trim()) return null;
   const pattern = escapeRegex(search.trim());
@@ -691,8 +706,8 @@ export const listPublishedListings = async (req, res) => {
     if (includeExpired !== "true") {
       filter.$or = [{ deadline: null }, { deadline: { $gte: today } }];
     }
-    const text = searchClause(search);
-    if (text) filter.$and = [text];
+    const and = [searchClause(search), programClause(req.user)].filter(Boolean);
+    if (and.length) filter.$and = and;
 
     // Order: upcoming deadlines (soonest first), then open-ended listings,
     // then (only with includeExpired) closed ones, most recently closed first.
@@ -745,7 +760,12 @@ export const getPublishedListing = async (req, res) => {
     if (!mongoose.isValidObjectId(id)) {
       return res.status(404).json({ success: false, message: "Listing not found" });
     }
-    const listing = await Listing.findOne({ _id: id, status: "published" }).select(PUBLIC_PROJECTION);
+    const forProgram = programClause(req.user);
+    const listing = await Listing.findOne({
+      _id: id,
+      status: "published",
+      ...(forProgram ? { $and: [forProgram] } : {}),
+    }).select(PUBLIC_PROJECTION);
     if (!listing) return res.status(404).json({ success: false, message: "Listing not found" });
     res.json({ success: true, listing });
   } catch (error) {
