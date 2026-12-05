@@ -70,6 +70,7 @@ python/data/clean_pages.json
 python/data/chunks.json
 python/data/urls.txt
 python/data/preserved_admin_chunks.json
+python/data/cloudflare_usage.json*
 
 # ML / torch large binaries
 *.dll

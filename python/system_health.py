@@ -31,6 +31,7 @@ import time           # For latency measurement and the cache clock
 import requests       # For the providers' model-list endpoints
 
 import config         # Provider keys/models, USE_LOCAL_LLM, CHROMA_DB_PATH
+import cloudflare_ai  # Workers AI daily budget for the provider list
 import database       # Existing ChromaDB helpers
 
 
@@ -110,6 +111,15 @@ def _check_gemini():
     return _provider("gemini", model, ok=True, latency_ms=latency)
 
 
+def _check_cloudflare():
+    """No test request (that would spend neurons): report today's budget."""
+    u = cloudflare_ai.usage()
+    status = _provider("cloudflare", config.CLOUDFLARE_AI_MODEL, ok=not u["exhausted"],
+                       error=None if not u["exhausted"] else "Daily free budget used; using the next provider until 00:00 UTC")
+    status["budget"] = u
+    return status
+
+
 def _check_ollama():
     model = config.OLLAMA_MODEL
     started = time.monotonic()
@@ -151,6 +161,8 @@ def _provider_jobs():
                 jobs.append((label, config.GROQ_MODEL, lambda lbl=label, k=key: _check_groq_key(lbl, k)))
         elif name == "gemini":
             jobs.append(("gemini", config.GEMINI_MODEL, _check_gemini if config.GEMINI_API_KEY else None))
+        elif name == "cloudflare":
+            jobs.append(("cloudflare", config.CLOUDFLARE_AI_MODEL, _check_cloudflare if cloudflare_ai.configured() else None))
     return jobs
 
 

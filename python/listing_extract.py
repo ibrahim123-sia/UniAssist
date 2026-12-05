@@ -1026,6 +1026,8 @@ def llm_configured():
     if config.USE_LOCAL_LLM:
         return True
     for provider in config.CLOUD_LLM_ORDER:
+        if provider == "cloudflare" and config.CLOUDFLARE_ACCOUNT_ID and config.CLOUDFLARE_AI_TOKEN:
+            return True
         if provider == "groq" and config.GROQ_API_KEYS:
             return True
         if provider == "gemini" and config.GEMINI_API_KEY:

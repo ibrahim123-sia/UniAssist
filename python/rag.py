@@ -19,6 +19,7 @@ import threading      # Guards lazy one-time initialization against concurrent r
 import ollama         # The Ollama library for local LLM inference
 
 import config         # Local application configuration and credentials settings
+import cloudflare_ai  # Cloudflare Workers AI provider with a daily free-tier budget
 import database       # ChromaDB retrieval helper functions
 
 
@@ -414,7 +415,17 @@ def _llm_chat(messages, temperature, max_tokens, timeout=None):
 
     errors = []
     for provider in config.CLOUD_LLM_ORDER:
-        if provider == "gemini":
+        if provider == "cloudflare":
+            if not cloudflare_ai.configured():
+                continue
+            try:
+                print(f"  Attempting to call Cloudflare Workers AI ({config.CLOUDFLARE_AI_MODEL})...")
+                return cloudflare_ai.chat(messages, temperature, max_tokens, timeout=timeout)
+            except Exception as exc:
+                err_msg = f"Cloudflare call skipped/failed: {exc}"
+                print(f"  {err_msg}")
+                errors.append(err_msg)
+        elif provider == "gemini":
             try:
                 print(f"  Attempting to call Gemini ({config.GEMINI_MODEL})...")
                 return _llm_chat_gemini(messages, temperature, timeout=timeout)

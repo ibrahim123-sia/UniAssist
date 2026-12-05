@@ -241,12 +241,26 @@ for _gk in (GROQ_API_KEY, GROQ_API_KEY_2, os.getenv("GROQ_API_KEY_3", "")):
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
 
+# Cloudflare Workers AI (optional). It is only used within a daily budget of
+# "neurons" (Cloudflare's billing unit) so it stays inside the free daily
+# allocation (10,000 neurons per account): once the budget is used, requests
+# go to the next provider until 00:00 UTC. See cloudflare_ai.py.
+CLOUDFLARE_ACCOUNT_ID = os.getenv("CLOUDFLARE_ACCOUNT_ID", "").strip()
+CLOUDFLARE_AI_TOKEN = os.getenv("CLOUDFLARE_AI_TOKEN", "").strip()
+CLOUDFLARE_AI_MODEL = os.getenv("CLOUDFLARE_AI_MODEL", "@cf/openai/gpt-oss-120b").strip()
+# Below the 10,000 free neurons, leaving room for other apps on the account.
+CLOUDFLARE_DAILY_NEURON_BUDGET = max(0, min(10000, int(os.getenv("CLOUDFLARE_DAILY_NEURON_BUDGET", "8000"))))
+CLOUDFLARE_MAX_TOKENS = int(os.getenv("CLOUDFLARE_MAX_TOKENS", "1200"))
+CLOUDFLARE_USAGE_FILE = os.getenv(
+    "CLOUDFLARE_USAGE_FILE", os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "cloudflare_usage.json")
+)
+
 # Define fallback order for cloud LLMs. Groq is primary (preferred for answer
 # quality and instruction-following); Gemini is the last-resort fallback if
 # every Groq key is exhausted. Override via the CLOUD_LLM_ORDER env var.
 CLOUD_LLM_ORDER = [
     m.strip().lower()
-    for m in os.getenv("CLOUD_LLM_ORDER", "groq,gemini").split(",")
+    for m in os.getenv("CLOUD_LLM_ORDER", "cloudflare,groq,gemini").split(",")
     if m.strip()
 ]
 
@@ -255,7 +269,8 @@ if USE_LOCAL_LLM:
     LLM_MODEL = OLLAMA_MODEL
 else:
     # Reflects the model of whichever provider is tried FIRST in CLOUD_LLM_ORDER.
-    LLM_MODEL = GEMINI_MODEL if (CLOUD_LLM_ORDER and CLOUD_LLM_ORDER[0] == "gemini") else GROQ_MODEL
+    _FIRST = CLOUD_LLM_ORDER[0] if CLOUD_LLM_ORDER else "groq"
+    LLM_MODEL = {"gemini": GEMINI_MODEL, "cloudflare": CLOUDFLARE_AI_MODEL}.get(_FIRST, GROQ_MODEL)
 
 LLM_TEMPERATURE = 0.3                       # Lower = more focused answers (0-1)
 # Increased max tokens to 1000 to allow complete and comprehensive long answers

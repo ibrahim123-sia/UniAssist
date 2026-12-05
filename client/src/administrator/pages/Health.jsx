@@ -18,7 +18,7 @@ import { C } from "../../theme/palette";
 import { ProgressLine } from "../../components/ProgressSteps";
 import DataSourcesSection from "../components/DataSourcesSection";
 
-const PROVIDER_LABELS = { groq: "Groq", gemini: "Gemini", ollama: "Ollama (local)" };
+const PROVIDER_LABELS = { cloudflare: "Cloudflare Workers AI", groq: "Groq", gemini: "Gemini", ollama: "Ollama (local)" };
 
 // "groq#2" → "Groq #2"
 const providerLabel = (name = "") => {
@@ -306,6 +306,8 @@ const Health = () => {
                     lines={[
                       p.model && ["Model", p.model],
                       p.latencyMs != null && ["Response", latency(p.latencyMs)],
+                      p.budget && ["Free budget today", `${Math.round(p.budget.neurons).toLocaleString()} / ${p.budget.budget.toLocaleString()} neurons`],
+                      p.budget && ["Answers today", p.budget.calls],
                     ]}
                     error={p.configured ? p.error : null}
                     C={C}
