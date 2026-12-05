@@ -10,12 +10,13 @@ const errorMessage = (error, fallback) =>
 
 export const fetchAdminListings = createAsyncThunk(
   "adminListing/fetch",
-  async ({ kind, status, search = "", limit = 25, offset = 0 } = {}, { getState }) => {
+  async ({ kind, status, search = "", scholarshipType = "", limit = 25, offset = 0 } = {}, { getState }) => {
     try {
       const params = new URLSearchParams();
       if (kind) params.set("kind", kind);
       if (status) params.set("status", status);
       if (search) params.set("search", search);
+      if (scholarshipType) params.set("scholarshipType", scholarshipType);
       params.set("limit", String(limit));
       params.set("offset", String(offset));
       const { data } = await axios.get(`/api/admin/listings?${params.toString()}`, authHeader(getState));

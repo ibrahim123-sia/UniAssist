@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 import { STUDENT_PROGRAMS } from "../utils/programs.js";
-import { deriveListingCriteria } from "../services/listingInsights.js";
+import { deriveListingCriteria, SCHOLARSHIP_TYPES, SCHOLARSHIP_GROUPS } from "../services/listingInsights.js";
 
 // Jobs, scholarships and events posted by the admin — scraped from a link
 // (Python /listings/extract) or entered by hand. Students only ever see
@@ -111,6 +111,13 @@ const listingSchema = new mongoose.Schema(
     minCgpa: { type: Number, min: 0, max: 4, default: null },
     minIelts: { type: Number, min: 0, max: 9, default: null },
     minWorkYears: { type: Number, min: 0, max: 20, default: null },
+    // Scholarships come in two kinds that are never mixed: "ms_abroad"
+    // (Master's/PhD abroad) and "bs_funding" (fee discounts and funding for
+    // the current BS: MAJU's own, government, other awards). Set from the
+    // listing when left empty (see listingInsights.js); the admin can change it.
+    scholarshipType: { type: String, enum: [...SCHOLARSHIP_TYPES, null], default: null },
+    // bs_funding only: which group it's listed under.
+    scholarshipGroup: { type: String, enum: [...SCHOLARSHIP_GROUPS, null], default: null },
     // Where the scholarship is for (e.g. "Germany", "Europe").
     country: optionalString("country"),
     // Scholarships that open every year: the usual months (1-12) the call
@@ -179,7 +186,7 @@ const listingSchema = new mongoose.Schema(
 );
 
 // Scholarship-only criteria; forced to null for jobs/events.
-export const SCHOLARSHIP_CRITERIA = ["minCgpa", "minIelts", "minWorkYears", "country", "cycleOpens", "cycleCloses"];
+export const SCHOLARSHIP_CRITERIA = ["minCgpa", "minIelts", "minWorkYears", "country", "cycleOpens", "cycleCloses", "scholarshipType", "scholarshipGroup"];
 
 // Event fields only make sense on events.
 listingSchema.pre("validate", function () {
@@ -190,7 +197,7 @@ listingSchema.pre("validate", function () {
   }
   // Skills and scholarship criteria the admin left empty are read from the
   // text (only when something relevant changed, to keep saves cheap).
-  if (this.isNew || ["title", "description", "requirements", "eligibility", "skills", "kind", "minCgpa", "minIelts", "minWorkYears"].some((k) => this.isModified(k))) {
+  if (this.isNew || ["title", "description", "requirements", "eligibility", "skills", "kind", "minCgpa", "minIelts", "minWorkYears", "scholarshipType", "scholarshipGroup", "organization", "degreeLevel"].some((k) => this.isModified(k))) {
     deriveListingCriteria(this);
   }
   if (this.kind !== "event") {

@@ -21,6 +21,7 @@ const EMPTY = {
   fundingType: "",
   amount: "",
   degreeLevel: "",
+  scholarshipType: "",
   eligibility: "",
   description: "",
   requirements: "",
@@ -150,6 +151,13 @@ const PostOpportunity = () => {
                   </Field>
                   <Field id="po-level" label="Degree level">
                     <input id="po-level" value={form.degreeLevel} onChange={set("degreeLevel")} maxLength={100} placeholder="e.g. Masters" className={inputClass} />
+                  </Field>
+                  <Field id="po-stype" label="Scholarship for">
+                    <select id="po-stype" value={form.scholarshipType} onChange={set("scholarshipType")} className={inputClass}>
+                      <option value="">Choose</option>
+                      <option value="ms_abroad">A Master's / PhD abroad</option>
+                      <option value="bs_funding">Current BS students (fee / funding)</option>
+                    </select>
                   </Field>
                 </>
               )}

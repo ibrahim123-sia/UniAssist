@@ -65,6 +65,36 @@ function stripCompanyIntro(text) {
 const listingText = (l) =>
   [l.title, l.organization, l.description, l.requirements, l.eligibility].filter(Boolean).join("\n");
 
+// ------------------------------------------------------------ scholarship types
+
+export const SCHOLARSHIP_TYPES = ["ms_abroad", "bs_funding"];
+export const SCHOLARSHIP_GROUPS = ["maju", "government", "other"];
+
+const POSTGRAD_RE = /\b(master'?s?|ms|msc|mphil|m\.?phil|phd|ph\.d|doctoral|postgraduate|graduate study)\b/i;
+const UNDERGRAD_RE = /\b(undergraduate|bachelor'?s?|bs|bba|adp|intermediate)\b/i;
+const HOME_RE = /\b(pakistan|karachi|lahore|islamabad|online|maju|sindh|punjab)\b/i;
+const MAJU_RE = /muhammad ali jinnah|mohammad ali jinnah|\bmaju\b|jinnah\.edu/i;
+const GOVERNMENT_RE = /\b(hec|higher education commission|ehsaas|government|govt|ministry|endowment|benazir|bisp|usaid|provincial)\b/i;
+
+// "ms_abroad" or "bs_funding" for a scholarship the admin didn't classify.
+export function scholarshipTypeOf(l) {
+  if (l.extractedBy === "catalog" || l.source?.provider === "erasmus") return "ms_abroad";
+  const level = `${l.degreeLevel || ""} ${l.title || ""}`;
+  const postgrad = POSTGRAD_RE.test(level);
+  const undergrad = UNDERGRAD_RE.test(level);
+  if (postgrad && !undergrad) return "ms_abroad";
+  const where = `${l.country || ""} ${l.location || ""}`.trim();
+  if (where && !HOME_RE.test(where) && !undergrad) return "ms_abroad";
+  return "bs_funding";
+}
+
+export function scholarshipGroupOf(l) {
+  const who = `${l.organization || ""} ${l.title || ""} ${l.sourceUrl || ""}`;
+  if (MAJU_RE.test(who)) return "maju";
+  if (GOVERNMENT_RE.test(who)) return "government";
+  return "other";
+}
+
 // Fill what the admin left empty. Mutates and returns the listing-like
 // object (also used on the mongoose document in the model's hook).
 export function deriveListingCriteria(listing) {
@@ -91,6 +121,12 @@ export function deriveListingCriteria(listing) {
     listing.skills = normalizeSkillList(listing.skills);
   }
   if (listing.kind === "scholarship") {
+    if (!listing.scholarshipType) listing.scholarshipType = scholarshipTypeOf(listing);
+    if (listing.scholarshipType === "bs_funding") {
+      if (!listing.scholarshipGroup) listing.scholarshipGroup = scholarshipGroupOf(listing);
+    } else {
+      listing.scholarshipGroup = null;
+    }
     const criteriaText = [listing.eligibility, listing.requirements, listing.description].filter(Boolean).join("\n");
     if (listing.minCgpa == null) listing.minCgpa = parseMinCgpa(criteriaText);
     if (listing.minIelts == null) listing.minIelts = parseMinIelts(criteriaText);
@@ -338,6 +374,26 @@ const isMasters = (listing) => /master|\bms\b|\bmsc\b|\bmphil\b|postgraduate/i.t
 export function matchListing(user, listing, similarity = null) {
   const profile = user?.careerProfile || {};
   const sim = similarityScore(similarity);
+
+  if (listing.kind === "scholarship" && listing.scholarshipType === "bs_funding") {
+    const eligibility = scholarshipEligibility(profile, listing);
+    const program = programFit(user, listing);
+    const nothingStated = listing.minCgpa == null && listing.minIelts == null && !(listing.minWorkYears > 0);
+    const eligibilityScore = nothingStated ? 0.75 : { eligible: 1, check: 0.6, not_eligible: 0.1 }[eligibility.status];
+    const raw = weighted([
+      { score: eligibilityScore, weight: 55 },
+      { score: sim, weight: 25 },
+      { score: program.score, weight: 20 },
+    ]);
+    const score = Math.round(raw * 100);
+    const reasons = [
+      listing.scholarshipGroup === "maju" ? "MAJU's own scholarship" : null,
+      ...eligibility.reasons.filter((r) => r.ok).map((r) => r.text),
+      program.reason,
+    ].filter(Boolean);
+    const missing = [...eligibility.reasons.filter((r) => !r.ok).map((r) => r.text), ...eligibility.missing];
+    return { score, label: scoreLabel(score), reasons: reasons.slice(0, 4), missing: missing.slice(0, 4), eligibility };
+  }
 
   if (listing.kind === "scholarship") {
     const eligibility = scholarshipEligibility(profile, listing);

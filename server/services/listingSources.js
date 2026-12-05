@@ -374,6 +374,7 @@ function toListing(src, posting, adminId) {
       fundingType: cap(s.fundingType, "fundingType"),
       amount: cap(s.amount, "amount"),
       country: cap(s.country, "country"),
+      scholarshipType: "ms_abroad",
       cycleOpens: s.cycleOpens ?? null,
       cycleCloses: s.cycleCloses ?? null,
     });

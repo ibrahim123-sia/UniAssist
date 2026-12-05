@@ -22,8 +22,18 @@ import {
 import { fetchListings, listingSavedChanged } from "../../redux/slices/listingSlice";
 import AdminModal from "../../administrator/components/AdminModal";
 import { useDebouncedSearch } from "../../administrator/utils/useDebouncedSearch";
-import { KIND_LABELS, deadlineInfo, eventInfo, posterSrc, programShort, safeHref, sameUrl } from "../../utils/listings";
-import { setSaved, getListing, downloadCalendar } from "../../utils/careerApi";
+import {
+  KIND_LABELS,
+  SCHOLARSHIP_TYPES,
+  SCHOLARSHIP_GROUPS,
+  deadlineInfo,
+  eventInfo,
+  posterSrc,
+  programShort,
+  safeHref,
+  sameUrl,
+} from "../../utils/listings";
+import { setSaved, getListing, downloadCalendar, getCareerProfile } from "../../utils/careerApi";
 import { MatchBadge, EligibilityChip } from "./listing/MatchBadge";
 import MatchDetails from "./listing/MatchDetails";
 import AssistPanel from "./listing/AssistPanel";
@@ -203,12 +213,13 @@ const SaveButton = ({ listing, onToggle, withLabel = false }) => {
 // Events: Upcoming (default) / Past (`past=true` → past only). Jobs and
 // scholarships: "Show closed" (`includeExpired=true`). Students can sort by
 // match and show only what they saved.
-const feedQuery = (kind, search, showOld, offset, { byMatch, savedOnly }) => ({
+const feedQuery = (kind, search, showOld, offset, { byMatch, savedOnly, schType }) => ({
   kind,
   search,
   ...(kind === "event" ? { past: showOld } : { includeExpired: showOld }),
   sort: byMatch ? "match" : "",
   saved: savedOnly,
+  scholarshipType: kind === "scholarship" ? schType : "",
   limit: PAGE_SIZE,
   offset,
 });
@@ -243,16 +254,33 @@ const ListingBrowser = ({ kind }) => {
   const [byMatch, setByMatch] = useState(isStudent);
   const [savedOnly, setSavedOnly] = useState(false);
   const [selected, setSelected] = useState(null);
+  // Scholarships: "MS abroad" or "For your BS" (never mixed). Final-year
+  // students and those planning a Master's start on MS abroad.
+  const [schType, setSchType] = useState(kind === "scholarship" && !isStudent ? "ms_abroad" : null);
+  useEffect(() => {
+    if (kind !== "scholarship" || schType) return;
+    let alive = true;
+    getCareerProfile(token).then((res) => {
+      if (!alive) return;
+      const p = res.success ? res.profile : null;
+      setSchType(p?.planningMsAbroad || (p?.semester ?? 0) >= 7 ? "ms_abroad" : "bs_funding");
+    });
+    return () => {
+      alive = false;
+    };
+  }, [kind, schType, token]);
+  const waitingForType = kind === "scholarship" && !schType;
 
   const isEvent = kind === "event";
   const labels = KIND_LABELS[kind];
   const copy = COPY[kind];
   const EmptyIcon = copy.icon;
-  const opts = { byMatch, savedOnly };
+  const opts = { byMatch, savedOnly, schType };
 
   useEffect(() => {
-    dispatch(fetchListings(feedQuery(kind, search, showOld, 0, { byMatch, savedOnly })));
-  }, [dispatch, kind, search, showOld, byMatch, savedOnly]);
+    if (waitingForType) return;
+    dispatch(fetchListings(feedQuery(kind, search, showOld, 0, { byMatch, savedOnly, schType })));
+  }, [dispatch, kind, search, showOld, byMatch, savedOnly, schType, waitingForType]);
 
   // ?id=<listing> (links from chat, notifications, the MS plan) opens it.
   const openId = searchParams.get("id");
@@ -324,7 +352,30 @@ const ListingBrowser = ({ kind }) => {
           </p>
         </div>
 
-        {isStudent && kind === "scholarship" && <MsPlanPanel onOpen={openListing} />}
+        {kind === "scholarship" && (
+          <div className="mb-4 grid grid-cols-2 gap-2 max-w-xl" role="tablist" aria-label="Scholarship type">
+            {SCHOLARSHIP_TYPES.map((t) => {
+              const active = schType === t.value;
+              return (
+                <button
+                  key={t.value}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setSchType(t.value)}
+                  className={`text-left px-4 py-2.5 rounded-card border transition-colors focus-ring ${
+                    active ? "bg-primary text-on-primary border-primary" : "bg-surface border-border-strong text-label hover:bg-nav-hover"
+                  }`}
+                >
+                  <span className="block font-bold text-sm">{t.label}</span>
+                  <span className={`block text-xs ${active ? "text-on-primary/80" : "text-muted"}`}>{t.hint}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {isStudent && kind === "scholarship" && schType === "ms_abroad" && <MsPlanPanel onOpen={openListing} />}
 
         {showNudge && (
           <div className="mb-4 p-3 rounded-card border border-info-border bg-info-bg text-sm flex flex-wrap items-center justify-between gap-2">
@@ -416,7 +467,7 @@ const ListingBrowser = ({ kind }) => {
               Try again
             </button>
           </div>
-        ) : !loaded || (loading && items.length === 0) ? (
+        ) : waitingForType || !loaded || (loading && items.length === 0) ? (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {[0, 1, 2, 3].map((i) => (
               <div
@@ -452,7 +503,7 @@ const ListingBrowser = ({ kind }) => {
         ) : (
           <>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {items.map((l) => {
+              {items.map((l, index) => {
                 const open = () => openListing(l._id);
                 const onKey = (e) => {
                   if (e.key === "Enter" || e.key === " ") {
@@ -506,7 +557,12 @@ const ListingBrowser = ({ kind }) => {
                 }
                 const tags = tagsFor(l, kind);
                 const dl = deadlineInfo(l.deadline);
-                return (
+                // BS funding is grouped: MAJU, then government, then other awards.
+                const groupHeader =
+                  kind === "scholarship" && schType === "bs_funding" && l.scholarshipGroup !== items[index - 1]?.scholarshipGroup
+                    ? SCHOLARSHIP_GROUPS.find((g) => g.value === l.scholarshipGroup)?.label || "Other awards"
+                    : null;
+                const card = (
                   <div
                     key={l._id}
                     role="button"
@@ -570,6 +626,16 @@ const ListingBrowser = ({ kind }) => {
                       </div>
                     )}
                   </div>
+                );
+                return groupHeader ? (
+                  <React.Fragment key={l._id}>
+                    <h2 className={`md:col-span-2 text-sm font-bold uppercase tracking-wide text-muted ${index ? "mt-3" : ""}`}>
+                      {groupHeader}
+                    </h2>
+                    {card}
+                  </React.Fragment>
+                ) : (
+                  card
                 );
               })}
             </div>

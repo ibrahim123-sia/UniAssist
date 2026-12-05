@@ -16,9 +16,16 @@ const KIND_RE = {
 // A request for a list, not a question about a rule ("internship credit
 // hours policy" stays with the knowledge base).
 const ASK_RE = /\b(batao|bataen|bataiye|bata do|dikhao|dikha do|chahiye|chahie|chahye|mil sakti|mil sakta|show|find|list|any|koi|recommend|suggest|available|open|latest|new|upcoming|for me|mere liye|suitable|best|kya hain|kaun si|which|looking for|search|dhoond)\b/i;
-const NOT_LISTING_RE = /\b(credit|policy|policies|fee|fees|marks|grade|grading|attendance|rule|rules|refund|apply for admission|admission)\b/i;
+const NOT_LISTING_RE = /\b(credit|policy|policies|marks|grade|grading|attendance|rule|rules|refund|apply for admission|admission)\b/i;
+// Fee questions ("BSCS ki fee kitni hai") belong to the knowledge base,
+// unless they ask for a scholarship ("fee discount wali scholarship").
+const FEE_RE = /\b(fee|fees)\b/i;
 
 const CITIES = ["karachi", "lahore", "islamabad", "rawalpindi", "faisalabad", "peshawar", "multan", "hyderabad", "quetta", "remote"];
+// Which kind of scholarship: a Master's abroad, or funding for the current BS.
+const MS_RE = /\b(ms|mphil|phd|masters?|abroad|bahar|foreign|study abroad|erasmus|fulbright|chevening|daad)\b/i;
+const BS_FUNDING_RE = /\b(fee|fees|discount|concession|merit|need[- ]?based|financial (aid|help|assistance)|maju|bs|semester)\b/i;
+
 const ROMAN_URDU_RE = /\b(batao|bataen|chahiye|chahie|mujhe|koi|kya|hai|hain|wali|wala|kahan|dikhao|mere|liye|mein|ka|ki|ke)\b/i;
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -27,6 +34,7 @@ const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 export function detectListingQuery(text) {
   const s = String(text || "");
   if (s.length > 300 || NOT_LISTING_RE.test(s)) return null;
+  if (FEE_RE.test(s) && !KIND_RE.scholarship.test(s)) return null;
   const kinds = Object.entries(KIND_RE).filter(([, re]) => re.test(s)).map(([k]) => k);
   if (kinds.length !== 1) return null;
   const words = s.trim().split(/\s+/).length;
@@ -39,6 +47,7 @@ export function detectListingQuery(text) {
     kind,
     city,
     country: kind === "scholarship" ? country : null,
+    scholarshipType: kind !== "scholarship" ? null : MS_RE.test(s) || country ? "ms_abroad" : BS_FUNDING_RE.test(s) ? "bs_funding" : null,
     internship: kind === "job" && /\bintern/i.test(s),
     skills: extractSkills(s, { strict: false, max: 5 }),
     romanUrdu: ROMAN_URDU_RE.test(s),
@@ -56,13 +65,15 @@ const LABEL = {
   event: { en: ["event", "events"], ru: ["event", "events"] },
 };
 
-function baseFilter(user, kind) {
+function baseFilter(user, q) {
+  const { kind } = q;
   const filter = { status: "published", kind };
   const and = [];
   if (kind === "event") {
     and.push({ $or: [{ eventEndDate: { $gte: startOfToday() } }, { eventEndDate: null, eventDate: { $gte: startOfToday() } }] });
   } else {
     and.push({ $or: [{ deadline: null }, { deadline: { $gte: startOfToday() } }] });
+    if (q.scholarshipType) and.push({ scholarshipType: q.scholarshipType });
     if (user?.program) and.push({ $or: [{ programs: { $size: 0 } }, { programs: { $exists: false } }, { programs: user.program }] });
   }
   return { filter, and };
@@ -92,7 +103,7 @@ const shortDate = (d) => new Date(d).toLocaleDateString("en-GB", { day: "numeric
 
 // → { content, listings } — the chat reply and the cards shown under it.
 export async function answerListingQuery(user, q) {
-  const { filter, and } = baseFilter(user, q.kind);
+  const { filter, and } = baseFilter(user, q);
   const extra = queryFilters(q);
   let results = [];
   let relaxed = false;
@@ -109,7 +120,12 @@ export async function answerListingQuery(user, q) {
   }
 
   const ru = q.romanUrdu;
-  const [one, many] = LABEL[q.kind][ru ? "ru" : "en"];
+  const [one, many] =
+    q.scholarshipType === "ms_abroad"
+      ? ["MS scholarship", "MS scholarships"]
+      : q.scholarshipType === "bs_funding"
+        ? [ru ? "fee scholarship" : "fee scholarship", ru ? "fee scholarships" : "fee scholarships"]
+        : LABEL[q.kind][ru ? "ru" : "en"];
   if (!results.length) {
     return {
       content: ru

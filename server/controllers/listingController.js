@@ -17,6 +17,7 @@ import { withKeyLock } from "../utils/keyedLock.js";
 import { STUDENT_PROGRAMS } from "../utils/programs.js";
 import { personalize, isStudent, savedIds } from "../services/personalize.js";
 import { normalizeSkillList } from "../utils/skills.js";
+import { SCHOLARSHIP_TYPES, SCHOLARSHIP_GROUPS } from "../services/listingInsights.js";
 
 // Every admin-editable field (besides `status`, handled separately).
 const TEXT_FIELDS = [
@@ -145,6 +146,12 @@ function pickListingFields(body) {
       return { error: `${key} must be ${integer ? "a whole number" : "a number"} from ${min} to ${max}` };
     }
     fields[key] = n;
+  }
+  for (const [key, allowed] of [["scholarshipType", SCHOLARSHIP_TYPES], ["scholarshipGroup", SCHOLARSHIP_GROUPS]]) {
+    if (!(key in body)) continue;
+    const value = body[key] || null;
+    if (value !== null && !allowed.includes(value)) return { error: `${key} must be one of: ${allowed.join(", ")}` };
+    fields[key] = value;
   }
   if ("kind" in body) {
     if (!LISTING_KINDS.includes(body.kind)) return { error: KIND_ERROR };
@@ -572,9 +579,10 @@ export const createListing = async (req, res) => {
 
 export const listAdminListings = async (req, res) => {
   try {
-    const { kind, status, search } = req.query;
+    const { kind, status, search, scholarshipType } = req.query;
     const { limit, offset } = parsePaging(req.query);
     const filter = {};
+    if (SCHOLARSHIP_TYPES.includes(scholarshipType)) filter.scholarshipType = scholarshipType;
     if (kind) {
       if (!LISTING_KINDS.includes(kind)) {
         return res.status(400).json({ success: false, message: KIND_ERROR });
@@ -733,6 +741,24 @@ async function matchSorted(req, filter, fallbackSort, { limit, offset }) {
   return { success: true, listings: scored.slice(offset, offset + limit), total: Math.min(total, MATCH_SORT_CAP) };
 }
 
+// BS fee & funding: MAJU's own first, then government, then other awards;
+// within a group best match first (or soonest deadline).
+const GROUP_RANK = { maju: 0, government: 1, other: 2 };
+async function groupedBsFunding(req, filter, { limit, offset }) {
+  const [candidates, total] = await Promise.all([
+    Listing.find(filter).select(PUBLIC_PROJECTION).sort({ deadline: 1, publishedAt: -1, _id: -1 }).limit(MATCH_SORT_CAP),
+    Listing.countDocuments(filter),
+  ]);
+  const items = await personalize(req.user, candidates);
+  const byMatch = wantsMatchSort(req);
+  items.sort(
+    (a, b) =>
+      (GROUP_RANK[a.scholarshipGroup] ?? 3) - (GROUP_RANK[b.scholarshipGroup] ?? 3) ||
+      (byMatch ? (b.match?.score ?? -1) - (a.match?.score ?? -1) : 0)
+  );
+  return { success: true, listings: items.slice(offset, offset + limit), total: Math.min(total, MATCH_SORT_CAP) };
+}
+
 // Events: upcoming ones (still running today) soonest first; with
 // includePast=true every event, latest first; with past=true only events
 // that have already ended, latest first (the student "Past" tab).
@@ -792,6 +818,11 @@ export const listPublishedListings = async (req, res) => {
     }
     const and = [searchClause(search), programClause(req.user), savedClause(req)].filter(Boolean);
     if (and.length) filter.$and = and;
+    const scholarshipType = SCHOLARSHIP_TYPES.includes(req.query.scholarshipType) ? req.query.scholarshipType : null;
+    if (filter.kind === "scholarship" && scholarshipType) {
+      filter.scholarshipType = scholarshipType;
+      if (scholarshipType === "bs_funding") return res.json(await groupedBsFunding(req, filter, { limit, offset }));
+    }
     if (wantsMatchSort(req)) {
       return res.json(await matchSorted(req, filter, { deadline: 1, publishedAt: -1, _id: -1 }, { limit, offset }));
     }

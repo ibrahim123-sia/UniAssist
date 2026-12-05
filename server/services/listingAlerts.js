@@ -8,6 +8,7 @@ import Listing from "../models/Listing.js";
 import User from "../models/User.js";
 import { notify } from "./notify.js";
 import { personalize, hasCareerProfile } from "./personalize.js";
+import { thinkingOfMs } from "../controllers/opportunityController.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DEADLINE_DAYS = 3;
@@ -79,6 +80,7 @@ export async function runMatchAlerts(now = new Date()) {
       (l) =>
         l.publishedAt > checkedAt &&
         (l.kind === "event" || !l.programs?.length || l.programs.includes(student.program)) &&
+        (l.scholarshipType !== "ms_abroad" || thinkingOfMs(student)) &&
         (l.kind === "event" ? (l.eventDate || 0) >= now - DAY_MS : !l.deadline || l.deadline >= now - DAY_MS)
     );
     if (visible.length) {

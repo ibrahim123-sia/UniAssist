@@ -64,7 +64,13 @@ export const submitOpportunity = async (req, res) => {
       kind: b.kind,
       ...(b.kind === "job"
         ? { employmentType: fields.employmentType, salary: fields.salary }
-        : { eligibility: fields.eligibility, fundingType: fields.fundingType, amount: fields.amount, degreeLevel: fields.degreeLevel }),
+        : {
+            eligibility: fields.eligibility,
+            fundingType: fields.fundingType,
+            amount: fields.amount,
+            degreeLevel: fields.degreeLevel,
+            scholarshipType: ["ms_abroad", "bs_funding"].includes(b.scholarshipType) ? b.scholarshipType : null,
+          }),
       title: fields.title,
       organization: fields.organization,
       location: fields.location,

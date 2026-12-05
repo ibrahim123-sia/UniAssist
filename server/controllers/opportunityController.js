@@ -96,7 +96,7 @@ export const recommendedListings = async (req, res) => {
       )
     ).flat();
     const scored = (await personalize(req.user, candidates))
-      .filter((l) => (l.match?.score ?? 0) >= 40)
+      .filter((l) => (l.match?.score ?? 0) >= 40 && (l.scholarshipType !== "ms_abroad" || thinkingOfMs(req.user)))
       .sort((a, b) => b.match.score - a.match.score);
     res.json({ success: true, needsProfile: false, completeness, listings: scored.slice(0, limit) });
   } catch (error) {
@@ -104,6 +104,10 @@ export const recommendedListings = async (req, res) => {
     res.status(500).json({ success: false, message: "Failed to load recommendations" });
   }
 };
+
+// MS-abroad scholarships are pushed (recommendations, alerts) only to
+// students planning a Master's or in their final year.
+export const thinkingOfMs = (user) => Boolean(user?.careerProfile?.planningMsAbroad || (user?.careerProfile?.semester ?? 0) >= 7);
 
 const MASTERS_RE = /master|\bms\b|\bmsc\b|\bmphil\b|postgraduate/i;
 
@@ -121,7 +125,9 @@ export const msPlan = async (req, res) => {
       .select(PUBLIC_PROJECTION)
       .limit(300)
       .lean();
-    const masters = scholarships.filter((l) => MASTERS_RE.test(`${l.degreeLevel || ""} ${l.title || ""}`));
+    const masters = scholarships.filter((l) =>
+      l.scholarshipType ? l.scholarshipType === "ms_abroad" : MASTERS_RE.test(`${l.degreeLevel || ""} ${l.title || ""}`)
+    );
     const p = req.user.careerProfile || {};
     res.json({
       success: true,

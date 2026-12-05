@@ -4,7 +4,9 @@ import Listing from "../models/Listing.js";
 // from their text once (the model's save hook does the work). Cheap: only
 // listings that have never had the `skills` field are touched.
 export async function backfillListingInsights() {
-  const old = await Listing.find({ skills: { $exists: false } }).limit(2000);
+  const old = await Listing.find({
+    $or: [{ skills: { $exists: false } }, { kind: "scholarship", scholarshipType: { $in: [null] } }],
+  }).limit(2000);
   let done = 0;
   for (const listing of old) {
     try {

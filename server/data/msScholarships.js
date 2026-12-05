@@ -190,6 +190,7 @@ export const catalogListings = (adminId) =>
     location: s.country,
     country: s.country,
     degreeLevel: "Masters",
+    scholarshipType: "ms_abroad",
     fundingType: s.fundingType,
     amount: s.amount,
     eligibility: s.eligibility,

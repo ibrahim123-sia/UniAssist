@@ -129,6 +129,18 @@ const COMMON_BOTTOM = [
   { key: "applyUrl", label: "Apply link", type: "url" },
 ];
 
+// Scholarships come in two kinds that are never mixed.
+export const SCHOLARSHIP_TYPES = [
+  { value: "ms_abroad", label: "MS abroad", hint: "Master's / PhD scholarships abroad" },
+  { value: "bs_funding", label: "For your BS", hint: "Fee discounts and funding for your current degree" },
+];
+export const SCHOLARSHIP_GROUPS = [
+  { value: "maju", label: "MAJU scholarships" },
+  { value: "government", label: "Government (HEC, Ehsaas…)" },
+  { value: "other", label: "Other awards" },
+];
+export const scholarshipTypeLabel = (v) => SCHOLARSHIP_TYPES.find((t) => t.value === v)?.label || "";
+
 // Skills the listing asks for (comma-separated in the form). Left empty, the
 // server reads them from the text.
 const SKILLS_FIELD = { key: "skills", label: "Skills it asks for", type: "skills", placeholder: "Read from the text when empty, e.g. Python, SQL, React" };
@@ -149,6 +161,27 @@ export const LISTING_FIELDS = {
     { key: "amount", label: "Amount" },
     { key: "degreeLevel", label: "Degree level", placeholder: "e.g. Masters, PhD" },
     { key: "country", label: "Country / region", placeholder: "e.g. Germany, Europe", max: 100 },
+    {
+      key: "scholarshipType",
+      label: "Type",
+      type: "select",
+      options: [
+        { value: "ms_abroad", label: "MS abroad (Master's / PhD abroad)" },
+        { value: "bs_funding", label: "For your BS (fee discount / funding)" },
+      ],
+      emptyLabel: "Decide automatically",
+    },
+    {
+      key: "scholarshipGroup",
+      label: "Listed under (BS only)",
+      type: "select",
+      options: [
+        { value: "maju", label: "MAJU scholarships" },
+        { value: "government", label: "Government (HEC, Ehsaas…)" },
+        { value: "other", label: "Other awards" },
+      ],
+      emptyLabel: "Decide automatically",
+    },
     ...COMMON_BOTTOM.slice(0, 2),
     { key: "eligibility", label: "Eligibility", long: true, rows: 4, max: 3000 },
     COMMON_BOTTOM[2],

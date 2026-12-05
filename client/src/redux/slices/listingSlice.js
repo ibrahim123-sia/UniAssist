@@ -12,7 +12,7 @@ const authHeader = (getState) => ({
 export const fetchListings = createAsyncThunk(
   "listing/fetch",
   async (
-    { kind, search = "", includeExpired = false, past = false, sort = "", saved = false, limit = 20, offset = 0 },
+    { kind, search = "", includeExpired = false, past = false, sort = "", saved = false, scholarshipType = "", limit = 20, offset = 0 },
     { getState }
   ) => {
     try {
@@ -23,6 +23,7 @@ export const fetchListings = createAsyncThunk(
       if (past) params.set("past", "true");
       if (sort) params.set("sort", sort);
       if (saved) params.set("saved", "true");
+      if (scholarshipType) params.set("scholarshipType", scholarshipType);
       params.set("limit", String(limit));
       params.set("offset", String(offset));
       const { data } = await axios.get(`/api/listings?${params.toString()}`, authHeader(getState));

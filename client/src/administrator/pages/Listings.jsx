@@ -64,6 +64,8 @@ import {
   safeHref,
   STUDENT_PROGRAMS,
   MONTHS,
+  SCHOLARSHIP_TYPES,
+  scholarshipTypeLabel,
 } from "../../utils/listings";
 
 const PAGE_SIZE = 25;
@@ -563,17 +565,21 @@ const ListingEditor = ({ listing, kind, submitting, onClose, onSaved, onDeleted 
                         value={value}
                         onChange={(v) => setForm((cur) => ({ ...cur, [f.key]: v }))}
                       />
-                    ) : f.type === "month" ? (
+                    ) : f.type === "month" || f.type === "select" ? (
                       <select
                         id={`${fieldId}-${f.key}`}
                         value={value}
                         onChange={set(f.key)}
                         className="w-full px-3 py-2 text-sm rounded-control border focus:outline-none bg-input-bg border-input-border text-text focus:border-primary focus-ring"
                       >
-                        <option value="">Not set</option>
-                        {MONTHS.map((m, i) => (
-                          <option key={m} value={String(i + 1)}>{m}</option>
-                        ))}
+                        <option value="">{f.emptyLabel || "Not set"}</option>
+                        {f.type === "month"
+                          ? MONTHS.map((m, i) => (
+                              <option key={m} value={String(i + 1)}>{m}</option>
+                            ))
+                          : f.options.map((o) => (
+                              <option key={o.value} value={o.value}>{o.label}</option>
+                            ))}
                       </select>
                     ) : f.long ? (
                       <textarea
@@ -1176,6 +1182,8 @@ const Listings = () => {
 
   const [kind, setKind] = useState("job");
   const [status, setStatus] = useState("");
+  // Scholarships tab: all / MS abroad / For your BS.
+  const [schType, setSchType] = useState("");
   const [page, setPage] = useState(1);
   const {
     input: searchInput,
@@ -1189,8 +1197,15 @@ const Listings = () => {
   const sessionRef = useRef(0);
 
   const query = useMemo(
-    () => ({ kind, status, search, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE }),
-    [kind, status, search, page]
+    () => ({
+      kind,
+      status,
+      search,
+      scholarshipType: kind === "scholarship" ? schType : "",
+      limit: PAGE_SIZE,
+      offset: (page - 1) * PAGE_SIZE,
+    }),
+    [kind, status, search, schType, page]
   );
 
   useEffect(() => {
@@ -1313,6 +1328,28 @@ const Listings = () => {
             className="w-full pl-10 pr-4 py-2 text-sm rounded-control border focus:outline-none focus:border-primary focus-ring bg-input-bg border-input-border text-text"
           />
         </div>
+        {kind === "scholarship" && (
+          <div className="flex items-center gap-2" role="group" aria-label="Scholarship type">
+            {[{ value: "", label: "All types" }, ...SCHOLARSHIP_TYPES].map((t) => (
+              <button
+                key={t.value || "all"}
+                onClick={() => {
+                  setSchType(t.value);
+                  setPage(1);
+                }}
+                aria-pressed={schType === t.value}
+                className="px-3 py-1.5 text-sm rounded-control border transition-colors"
+                style={{
+                  backgroundColor: schType === t.value ? C.primary : C.surface,
+                  color: schType === t.value ? C.onPrimary : C.label,
+                  borderColor: schType === t.value ? C.primary : C.borderStrong,
+                }}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="flex items-center gap-2">
           {STATUS_FILTERS.map((f) => (
             <button
@@ -1405,6 +1442,7 @@ const Listings = () => {
                         {l.organization || "—"}
                         {l.programs?.length > 0 && ` · For ${l.programs.map(programShort).join(", ")}`}
                         {ORIGIN_LABELS[l.extractedBy] && ` · ${ORIGIN_LABELS[l.extractedBy]}`}
+                        {l.kind === "scholarship" && l.scholarshipType && ` · ${scholarshipTypeLabel(l.scholarshipType)}`}
                       </div>
                     </div>
                   </AdminTableCell>
