@@ -14,6 +14,27 @@ const joobleCache = new Map(); // "q|location" -> { at, jobs }
 const careerjetKey = () => String(process.env.CAREERJET_API_KEY || "").trim();
 const joobleKey = () => String(process.env.JOOBLE_API_KEY || "").trim();
 
+// For the admin System Health page: which live-search APIs are set up
+// (no request is made — Jooble's free plan has a daily limit).
+export const liveSourcesInfo = () => [
+  {
+    name: "Careerjet",
+    api: "https://search.api.careerjet.net/v4/query",
+    page: "https://www.careerjet.com.pk/",
+    configured: Boolean(careerjetKey()),
+    detail: `Locale ${process.env.CAREERJET_LOCALE || "en_PK"} · results shown live, not stored`,
+    setup: "Set CAREERJET_API_KEY in server/.env (free publisher key from careerjet.com/partners).",
+  },
+  {
+    name: "Jooble",
+    api: `https://${process.env.JOOBLE_HOST || "pk.jooble.org"}/api/<key>`,
+    page: `https://${process.env.JOOBLE_HOST || "pk.jooble.org"}/`,
+    configured: Boolean(joobleKey()),
+    detail: "Free plan: 100 searches a day · results cached 30 minutes",
+    setup: "Set JOOBLE_API_KEY in server/.env (free key from the Pakistan Jooble site's API page).",
+  },
+];
+
 export const liveProviders = () =>
   [careerjetKey() && "careerjet", joobleKey() && "jooble"].filter(Boolean);
 

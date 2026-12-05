@@ -13,7 +13,7 @@ const TITLES = {
   "/admin/listings": { title: "Listings", subtitle: "Jobs, scholarships and events shown to students" },
   "/admin/questions": { title: "Questions", subtitle: "Questions the chatbot couldn't answer" },
   "/admin/logs": { title: "Logs & Activity", subtitle: "Audit, login, and chat activity" },
-  "/admin/health": { title: "System Health", subtitle: "Status of the server, database, AI service and email" },
+  "/admin/health": { title: "System Health", subtitle: "Status of the server, database, AI service, email and data sources" },
   "/admin/settings": { title: "Settings", subtitle: "University email used for OTPs and notifications" },
 };
 

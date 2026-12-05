@@ -112,6 +112,26 @@ export function programsFor(text) {
   return out.size === 4 ? [] : [...out];
 }
 
+// ------------------------------------------------------------ endpoints
+
+const ERASMUS_RSS = "https://www.eacea.ec.europa.eu/node/253/rss_en";
+
+// The official public API each source is read from, and the human page it
+// belongs to (shown to the admin on the System Health page).
+export const PROVIDER_INFO = {
+  greenhouse: { label: "Greenhouse Job Board API", api: (s) => `https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(s)}/jobs`, page: (s) => `https://boards.greenhouse.io/${encodeURIComponent(s)}` },
+  lever: { label: "Lever Postings API", api: (s) => `https://api.lever.co/v0/postings/${encodeURIComponent(s)}?mode=json`, page: (s) => `https://jobs.lever.co/${encodeURIComponent(s)}` },
+  workable: { label: "Workable Jobs Widget API", api: (s) => `https://apply.workable.com/api/v1/widget/accounts/${encodeURIComponent(s)}`, page: (s) => `https://apply.workable.com/${encodeURIComponent(s)}/` },
+  ashby: { label: "Ashby Job Posting API", api: (s) => `https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(s)}`, page: (s) => `https://jobs.ashbyhq.com/${encodeURIComponent(s)}` },
+  smartrecruiters: { label: "SmartRecruiters Posting API", api: (s) => `https://api.smartrecruiters.com/v1/companies/${encodeURIComponent(s)}/postings`, page: (s) => `https://jobs.smartrecruiters.com/${encodeURIComponent(s)}` },
+  erasmus: { label: "EU Erasmus Mundus catalogue (RSS)", api: () => ERASMUS_RSS, page: () => "https://www.eacea.ec.europa.eu/scholarships/erasmus-mundus-catalogue_en" },
+};
+
+export const sourceEndpoints = (src) => {
+  const info = PROVIDER_INFO[src.provider];
+  return info ? { label: info.label, api: info.api(src.slug), page: info.page(src.slug) } : { label: src.provider, api: null, page: null };
+};
+
 // ------------------------------------------------------------ providers
 // Each returns normalised postings:
 // { externalId, title, organization, location, locations[], employmentType,
@@ -119,7 +139,7 @@ export function programsFor(text) {
 
 const PROVIDERS = {
   async greenhouse(src) {
-    const data = await getJson(`https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(src.slug)}/jobs?content=true`);
+    const data = await getJson(`${PROVIDER_INFO.greenhouse.api(src.slug)}?content=true`);
     return (data.jobs || []).map((j) => {
       const text = htmlToText(j.content);
       const { description, requirements } = splitRequirements(text);
@@ -143,7 +163,7 @@ const PROVIDERS = {
   },
 
   async lever(src) {
-    const data = await getJson(`https://api.lever.co/v0/postings/${encodeURIComponent(src.slug)}?mode=json`);
+    const data = await getJson(PROVIDER_INFO.lever.api(src.slug));
     return (Array.isArray(data) ? data : []).map((j) => {
       const lists = (j.lists || []).map((l) => ({ heading: htmlToText(l.text), body: htmlToText(l.content) }));
       const reqList = lists.find((l) => /require|qualif|looking for|you have|skills|experience/i.test(l.heading));
@@ -166,7 +186,7 @@ const PROVIDERS = {
   },
 
   async workable(src) {
-    const data = await getJson(`https://apply.workable.com/api/v1/widget/accounts/${encodeURIComponent(src.slug)}?details=true`);
+    const data = await getJson(`${PROVIDER_INFO.workable.api(src.slug)}?details=true`);
     return (data.jobs || []).map((j) => {
       const locations = [
         [j.city, j.state, j.country].filter(Boolean).join(", "),
@@ -191,7 +211,7 @@ const PROVIDERS = {
   },
 
   async ashby(src) {
-    const data = await getJson(`https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(src.slug)}?includeCompensation=true`);
+    const data = await getJson(`${PROVIDER_INFO.ashby.api(src.slug)}?includeCompensation=true`);
     return (data.jobs || [])
       .filter((j) => j.isListed !== false)
       .map((j) => {
@@ -220,7 +240,7 @@ const PROVIDERS = {
   },
 
   async smartrecruiters(src) {
-    const list = await getJson(`https://api.smartrecruiters.com/v1/companies/${encodeURIComponent(src.slug)}/postings?limit=100`);
+    const list = await getJson(`${PROVIDER_INFO.smartrecruiters.api(src.slug)}?limit=100`);
     const postings = list.content || [];
     const out = [];
     for (const p of postings) {
@@ -232,7 +252,7 @@ const PROVIDERS = {
       }
       let detail = {};
       try {
-        detail = await getJson(`https://api.smartrecruiters.com/v1/companies/${encodeURIComponent(src.slug)}/postings/${encodeURIComponent(p.id)}`);
+        detail = await getJson(`${PROVIDER_INFO.smartrecruiters.api(src.slug)}/${encodeURIComponent(p.id)}`);
       } catch {
         // Keep the posting with what the list gave us.
       }
@@ -259,7 +279,7 @@ const PROVIDERS = {
   // programmes). Fully funded Master's open to Pakistani students; calls
   // usually run October–January.
   async erasmus() {
-    const xml = await getText("https://www.eacea.ec.europa.eu/node/253/rss_en");
+    const xml = await getText(ERASMUS_RSS);
     const items = xml.split(/<item>/).slice(1).map((chunk) => chunk.split(/<\/item>/)[0]);
     const tag = (s, name) => decodeEntities((s.match(new RegExp(`<${name}>([\\s\\S]*?)</${name}>`)) || [])[1] || "").trim();
     return items.map((item) => {

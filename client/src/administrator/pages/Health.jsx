@@ -16,6 +16,7 @@ import moment from "moment";
 import { fetchSystemHealth } from "../../redux/slices/adminHealthSlice";
 import { C } from "../../theme/palette";
 import { ProgressLine } from "../../components/ProgressSteps";
+import DataSourcesSection from "../components/DataSourcesSection";
 
 const PROVIDER_LABELS = { groq: "Groq", gemini: "Gemini", ollama: "Ollama (local)" };
 
@@ -313,6 +314,8 @@ const Health = () => {
               </div>
             )}
           </section>
+
+          <DataSourcesSection data={health?.dataSources} checking={checking} />
         </>
       ) : null}
     </div>
