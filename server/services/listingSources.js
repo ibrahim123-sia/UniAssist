@@ -170,7 +170,7 @@ const PROVIDERS = {
     return (data.jobs || []).map((j) => {
       const locations = [
         [j.city, j.state, j.country].filter(Boolean).join(", "),
-        ...(j.locations || []).map((l) => [l.city, l.region, l.country, l.countryCode].filter(Boolean).join(", ")),
+        ...(j.locations || []).map((l) => [l.city, l.region, l.country || l.countryCode].filter(Boolean).join(", ")),
       ].filter(Boolean);
       const text = htmlToText(j.description || "");
       const { description, requirements } = splitRequirements(text);
