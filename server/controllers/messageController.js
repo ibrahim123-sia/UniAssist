@@ -6,8 +6,10 @@ import {
   decodeAudioDataUrl,
   transcribeWithPython,
   pythonIsHealthy,
+  moderationCheck,
   MAX_PROMPT_CHARS,
 } from "../services/pythonClient.js";
+import { detectListingQuery, answerListingQuery } from "../services/listingChat.js";
 import { handleAskResult } from "../services/unansweredQuestions.js";
 import { looksLikeComplaint } from "../services/departmentSuggestion.js";
 
@@ -55,6 +57,23 @@ async function askAndCapture(question, { user, chatId, history, captureText, fal
   }
 }
 
+// Students asking for jobs / scholarships / events ("Karachi mein internship
+// batao") get matching listings instead of a knowledge-base answer. A
+// message with bad language still goes the normal way, so it gets flagged.
+async function tryListingAnswer(user, text, { complaint }) {
+  if (user?.role !== "student" || complaint) return null;
+  const query = detectListingQuery(text);
+  if (!query) return null;
+  try {
+    if ((await moderationCheck(text)).flagged) return null;
+    const { content, listings } = await answerListingQuery(user, query);
+    return { content, listings, answered: true, escalated: false, questionId: null };
+  } catch (error) {
+    console.error("listing chat answer failed:", error.message);
+    return null;
+  }
+}
+
 // Top-level fields every chat reply JSON carries (clients render the
 // "forwarded to admin" note from these).
 const replyMeta = (ask) => ({
@@ -97,14 +116,16 @@ export const textMessageController = async (req, res) => {
     const question = prompt.trim();
     const suggestComplaint = complaintHint(req.user, question);
 
-    const ask = await askAndCapture(question, {
-      user: req.user,
-      chatId: chat._id,
-      history,
-      fallback: KB_UNAVAILABLE,
-      logLabel: "Failed to get response from Python backend",
-      complaint: suggestComplaint,
-    });
+    const ask =
+      (await tryListingAnswer(req.user, question, { complaint: suggestComplaint })) ||
+      (await askAndCapture(question, {
+        user: req.user,
+        chatId: chat._id,
+        history,
+        fallback: KB_UNAVAILABLE,
+        logLabel: "Failed to get response from Python backend",
+        complaint: suggestComplaint,
+      }));
 
     const userMessage = { type: "text", role: "user", content: question, timestamp: Date.now() };
     const reply = {
@@ -114,6 +135,7 @@ export const textMessageController = async (req, res) => {
       answered: ask.answered,
       questionId: ask.questionId ?? undefined,
       suggestComplaint,
+      listings: ask.listings?.length ? ask.listings : undefined,
       timestamp: Date.now(),
     };
     await appendTurn(chat, userMessage, reply);
@@ -228,15 +250,17 @@ export const voiceMessageController = async (req, res) => {
 
     const history = buildHistoryPayload(chat.messages);
     const suggestComplaint = complaintHint(req.user, result.text);
-    const ask = await askAndCapture(result.text, {
-      user: req.user,
-      chatId: chat._id,
-      history,
-      fallback:
-        "I received your voice message, but I'm having trouble accessing the knowledge base. Please try again or use text input.",
-      logLabel: "Python backend Error",
-      complaint: suggestComplaint,
-    });
+    const ask =
+      (await tryListingAnswer(req.user, result.text, { complaint: suggestComplaint })) ||
+      (await askAndCapture(result.text, {
+        user: req.user,
+        chatId: chat._id,
+        history,
+        fallback:
+          "I received your voice message, but I'm having trouble accessing the knowledge base. Please try again or use text input.",
+        logLabel: "Python backend Error",
+        complaint: suggestComplaint,
+      }));
 
     const userMessage = {
       type: "voice",
@@ -255,6 +279,7 @@ export const voiceMessageController = async (req, res) => {
       answered: ask.answered,
       questionId: ask.questionId ?? undefined,
       suggestComplaint,
+      listings: ask.listings?.length ? ask.listings : undefined,
       timestamp: Date.now(),
     };
     await appendTurn(chat, userMessage, reply);

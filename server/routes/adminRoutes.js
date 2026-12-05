@@ -27,7 +27,7 @@ import {
 } from "../controllers/adminLogController.js";
 import { auditAdminWrites } from "../middlewares/audit.js";
 import { listingScrapeLimiter, emailTestLimiter } from "../middlewares/rateLimit.js";
-import { listingPosterUpload, handleUploadError } from "../middlewares/upload.js";
+import { listingPosterUpload, handleUploadError, documentUpload, handleDocumentUploadError } from "../middlewares/upload.js";
 import {
   scrapeListing,
   createListing,
@@ -36,8 +36,20 @@ import {
   deleteListing,
   uploadListingPoster,
   startScrapeJob,
+  startDocumentScrapeJob,
   getScrapeJob,
 } from "../controllers/listingController.js";
+import {
+  listSources,
+  previewSourceRequest,
+  createSource,
+  updateSource,
+  deleteSource,
+  syncOneSource,
+  syncEverySource,
+  addDefaultSources,
+  importMsCatalog,
+} from "../controllers/listingSourceController.js";
 import {
   getEmailSettings,
   updateEmailSettings,
@@ -88,11 +100,31 @@ router.post("/listings/scrape", listingScrapeLimiter, scrapeListing);
 // Same, as a background job with progress stages (the admin UI polls it).
 router.post("/listings/scrape-jobs", listingScrapeLimiter, startScrapeJob);
 router.get("/listings/scrape-jobs/:jobId", getScrapeJob);
+// From a PDF/Word document instead of a web page.
+router.post(
+  "/listings/scrape-doc",
+  listingScrapeLimiter,
+  documentUpload.single("file"),
+  handleDocumentUploadError,
+  startDocumentScrapeJob
+);
+router.post("/listings/import-ms-catalog", importMsCatalog);
 router.post("/listings/poster", listingPosterUpload.single("poster"), handleUploadError, uploadListingPoster);
 router.post("/listings", createListing);
 router.get("/listings", listAdminListings);
 router.patch("/listings/:id", updateListing);
 router.delete("/listings/:id", deleteListing);
+
+// Official feeds jobs/scholarships are imported from (company job-board
+// APIs, Erasmus Mundus catalogue).
+router.get("/listing-sources", listSources);
+router.post("/listing-sources/preview", listingScrapeLimiter, previewSourceRequest);
+router.post("/listing-sources/sync", syncEverySource);
+router.post("/listing-sources/defaults", addDefaultSources);
+router.post("/listing-sources", listingScrapeLimiter, createSource);
+router.patch("/listing-sources/:id", updateSource);
+router.delete("/listing-sources/:id", deleteSource);
+router.post("/listing-sources/:id/sync", syncOneSource);
 
 // Unanswered chatbot questions + student "Ask an admin" questions
 router.get("/questions", listQuestions);

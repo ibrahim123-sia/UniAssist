@@ -13,7 +13,10 @@ import notificationRouter from "./routes/notificationRoutes.js";
 import adminRouter from "./routes/adminRoutes.js";
 import listingRouter from "./routes/listingRoutes.js";
 import questionRouter from "./routes/questionRoutes.js";
+import careerRouter from "./routes/careerRoutes.js";
+import publicRouter from "./routes/publicRoutes.js";
 import { startSchedulers } from "./services/scheduler.js";
+import { backfillListingInsights } from "./services/listingBackfill.js";
 import { logEmailStatus } from "./services/mailer.js";
 import { serveUploadFromRemote } from "./services/fileStore.js";
 
@@ -31,8 +34,11 @@ const app = express();
 await connectDB();
 // Logs whether email works (and from where) — never blocks or crashes startup.
 logEmailStatus();
-// SLA escalation timer (skipped when NODE_ENV=test / DISABLE_SCHEDULERS=true).
+// SLA escalation, listing alerts and feed sync timers (skipped when
+// NODE_ENV=test / DISABLE_SCHEDULERS=true).
 startSchedulers();
+// Skills / scholarship criteria for listings saved before they existed.
+backfillListingInsights().catch((error) => console.warn("Listing backfill failed:", error.message));
 
 // Behind a reverse proxy (TRUST_PROXY=1) req.ip must come from
 // X-Forwarded-For, or every visitor shares the proxy's IP in rate limits.
@@ -75,6 +81,8 @@ app.use("/api/notification", notificationRouter);
 app.use("/api/admin", adminRouter);
 app.use("/api/listings", listingRouter);
 app.use("/api/question", questionRouter);
+app.use("/api/career", careerRouter);
+app.use("/api/public", publicRouter);
 
 app.use((req, res) => {
   res.status(404).json({ success: false, message: "Not found" });

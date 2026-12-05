@@ -90,6 +90,52 @@ const userSchema = new mongoose.Schema({
     type: Date,
     default: null,
   },
+  // Students only: what the jobs/scholarships match score and the MS-abroad
+  // plan are computed from. Filled in on the Career Profile page; every
+  // field is optional.
+  careerProfile: {
+    type: new mongoose.Schema(
+      {
+        semester: { type: Number, min: 1, max: 12, default: null },
+        cgpa: { type: Number, min: 0, max: 4, default: null },
+        skills: { type: [String], default: [] },
+        interests: { type: [String], default: [] },
+        preferredCities: { type: [String], default: [] },
+        jobTypes: { type: [String], default: [] },
+        englishTest: { type: String, enum: ["IELTS", "TOEFL", "PTE", "Duolingo", null], default: null },
+        englishScore: { type: Number, min: 0, max: 200, default: null },
+        workExperienceYears: { type: Number, min: 0, max: 40, default: null },
+        planningMsAbroad: { type: Boolean, default: false },
+        msField: { type: String, trim: true, maxlength: 120, default: null },
+        targetCountries: { type: [String], default: [] },
+        // Text read from an uploaded CV (PDF/DOCX). Only the text is kept,
+        // not the file; skills found in it count like typed ones.
+        cvText: { type: String, default: null, select: false },
+        cvFileName: { type: String, default: null },
+        cvSkills: { type: [String], default: [] },
+        updatedAt: { type: Date, default: null },
+      },
+      { _id: false }
+    ),
+    default: undefined,
+  },
+  // Jobs/scholarships/events a student saved; deadline reminders go out for
+  // these (remindedAt = when the last one was sent).
+  savedListings: {
+    type: [
+      new mongoose.Schema(
+        {
+          listing: { type: mongoose.Schema.Types.ObjectId, ref: "Listing", required: true },
+          savedAt: { type: Date, default: Date.now },
+          remindedAt: { type: Date, default: null },
+        },
+        { _id: false }
+      ),
+    ],
+    default: [],
+  },
+  // Last time "new matches for you" alerts were checked for this student.
+  matchAlertsCheckedAt: { type: Date, default: null },
   flags: {
     type: [
       new mongoose.Schema(

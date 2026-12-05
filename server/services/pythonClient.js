@@ -333,3 +333,83 @@ export async function pythonIsHealthy() {
     return false;
   }
 }
+
+const DOCUMENT_TEXT_TIMEOUT_MS = 45 * 1000; // parse a PDF/DOCX
+const SIMILARITY_TIMEOUT_MS = 20 * 1000;    // embed up to a few hundred short texts
+const ASSIST_TIMEOUT_MS = 90 * 1000;        // one LLM draft
+
+// Plain text of an uploaded PDF/DOCX/TXT (a student's CV, or a document the
+// admin creates a listing from). → string; Python's 400 (unreadable/scanned
+// file) passes through with its message.
+export async function documentText(buffer, filename) {
+  const form = new FormData();
+  form.append("file", new Blob([buffer]), filename);
+  let response;
+  try {
+    response = await fetch(`${PYTHON_BACKEND_URL}/documents/text`, {
+      method: "POST",
+      body: form,
+      headers: internalHeaders(),
+      signal: AbortSignal.timeout(DOCUMENT_TEXT_TIMEOUT_MS),
+    });
+  } catch (error) {
+    if (error.name === "TimeoutError" || error.name === "AbortError") {
+      throw new PythonServiceError(504, "Reading the document took too long. Please try again.");
+    }
+    throw new PythonServiceError(502, "Could not reach the AI service. Please try again later.");
+  }
+  if (!response.ok) {
+    const detail = await readDetail(response);
+    if (response.status === 400 || response.status === 413) {
+      throw new PythonServiceError(400, detail || "Could not read this document");
+    }
+    throw new PythonServiceError(502, `Document service error (${response.status})`);
+  }
+  const data = await response.json().catch(() => null);
+  if (!data || typeof data.text !== "string") throw new PythonServiceError(502, "Document service returned an invalid response");
+  return data.text;
+}
+
+// Semantic similarity of a student's profile text to each listing text.
+// → { [id]: cosine } — {} when the AI service is unavailable (the match score
+// then uses the rules alone), so callers never fail because of it.
+export async function careerSimilarity(profile, items) {
+  if (!profile || !items?.length) return {};
+  try {
+    const response = await postInternal("/career/similarity", { profile, items }, SIMILARITY_TIMEOUT_MS);
+    if (!response.ok) return {};
+    const data = await response.json().catch(() => null);
+    return data && typeof data.scores === "object" && data.scores ? data.scores : {};
+  } catch {
+    return {};
+  }
+}
+
+// LLM draft that helps a student apply (cover letter, CV tips, SOP outline,
+// checklist). → string; 503 when the LLM is busy.
+export async function careerAssist({ task, language, profile, listing }) {
+  const response = await postInternal("/career/assist", { task, language, profile, listing }, ASSIST_TIMEOUT_MS);
+  if (!response.ok) {
+    const detail = await readDetail(response);
+    if (response.status === 422) throw new PythonServiceError(400, "Invalid request");
+    throw new PythonServiceError(503, detail || "The AI is busy right now. Please try again in a minute.");
+  }
+  const data = await response.json().catch(() => null);
+  if (!data || typeof data.text !== "string" || !data.text.trim()) {
+    throw new PythonServiceError(502, "The AI returned an empty answer. Please try again.");
+  }
+  return data.text.trim();
+}
+
+// Profanity check only (no answer). → { flagged, matches } — treated as not
+// flagged when the AI service can't be reached, like the rest of the chat.
+export async function moderationCheck(text) {
+  try {
+    const response = await postInternal("/moderation/check", { text }, 5000);
+    if (!response.ok) return { flagged: false, matches: [] };
+    const data = await response.json().catch(() => null);
+    return { flagged: Boolean(data?.flagged), matches: Array.isArray(data?.matches) ? data.matches : [] };
+  } catch {
+    return { flagged: false, matches: [] };
+  }
+}

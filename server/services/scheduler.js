@@ -2,13 +2,19 @@ import Issue from "../models/Issue.js";
 import Department, { SLA_HOURS_MIN, SLA_HOURS_MAX } from "../models/Department.js";
 import User from "../models/User.js";
 import { notify } from "./notify.js";
+import { runDeadlineReminders, runMatchAlerts } from "./listingAlerts.js";
+import { syncAllSources } from "./listingSources.js";
 
-// Background jobs. Today just one: SLA escalation for complaints nobody has
-// responded to. Plain timers (no cron dependency) — the server is a single
-// process, and every job here is idempotent, so a missed or doubled tick is
-// harmless.
+// Background jobs: SLA escalation for complaints nobody has responded to,
+// student alerts for jobs/scholarships/events (deadline reminders, new
+// matches), and the sync of the official job/scholarship feeds. Plain timers
+// (no cron dependency) — the server is a single process, and every job here
+// is idempotent, so a missed or doubled tick is harmless.
 
 const SLA_CHECK_INTERVAL_MS = 30 * 60 * 1000;
+const ALERTS_INTERVAL_MS = 60 * 60 * 1000;
+const SOURCE_SYNC_INTERVAL_MS = 6 * 60 * 60 * 1000;
+const SOURCE_SYNC_FIRST_DELAY_MS = 3 * 60 * 1000;
 const FIRST_RUN_DELAY_MS = 60 * 1000;
 const DEFAULT_SLA_HOURS = 48;
 // First run on an old database could find hundreds of overdue complaints at
@@ -125,10 +131,48 @@ const safeSlaCheck = async () => {
   }
 };
 
+let alertsRunning = false;
+const safeListingAlerts = async () => {
+  if (alertsRunning) return { reminders: 0, matches: 0 };
+  alertsRunning = true;
+  try {
+    const reminders = await runDeadlineReminders();
+    const matches = await runMatchAlerts();
+    return { reminders, matches };
+  } catch (error) {
+    console.error("Listing alerts failed:", error.message);
+    return { reminders: 0, matches: 0 };
+  } finally {
+    alertsRunning = false;
+  }
+};
+
+const sourceSyncOn = () => process.env.DISABLE_LISTING_SYNC !== "true";
+const safeSourceSync = async () => {
+  if (!sourceSyncOn()) return { skipped: true };
+  try {
+    const out = await syncAllSources();
+    if (!out.skipped) {
+      const created = out.results.reduce((a, r) => a + (r.created || 0), 0);
+      const failed = out.results.filter((r) => !r.ok).length;
+      if (created || failed) console.log(`Listing feeds synced: ${created} new, ${failed} failed`);
+    }
+    return out;
+  } catch (error) {
+    console.error("Listing feed sync failed:", error.message);
+    return { skipped: true };
+  }
+};
+
 // The same jobs, run once on demand. On Cloudflare the container sleeps when
 // idle (its timers stop), so a Worker Cron Trigger calls this through
 // POST /api/admin/internal/run-jobs instead.
-export const runScheduledJobs = async () => ({ escalated: await safeSlaCheck() });
+export const runScheduledJobs = async () => {
+  const escalated = await safeSlaCheck();
+  const alerts = await safeListingAlerts();
+  const sync = await safeSourceSync();
+  return { escalated, ...alerts, synced: !sync.skipped };
+};
 
 // Called from server.js once the database is connected. Off under tests
 // (NODE_ENV=test) or with DISABLE_SCHEDULERS=true.
@@ -138,4 +182,8 @@ export function startSchedulers() {
   started = true;
   setTimeout(safeSlaCheck, FIRST_RUN_DELAY_MS).unref();
   setInterval(safeSlaCheck, SLA_CHECK_INTERVAL_MS).unref();
+  setTimeout(safeListingAlerts, FIRST_RUN_DELAY_MS * 2).unref();
+  setInterval(safeListingAlerts, ALERTS_INTERVAL_MS).unref();
+  setTimeout(safeSourceSync, SOURCE_SYNC_FIRST_DELAY_MS).unref();
+  setInterval(safeSourceSync, SOURCE_SYNC_INTERVAL_MS).unref();
 }

@@ -52,6 +52,9 @@ const ChatSchema = new mongoose.Schema(
         // Student chats only: the question looked like a personal complaint,
         // so clients highlight "Register a complaint".
         suggestComplaint: { type: Boolean, default: undefined },
+        // Assistant replies to "show me jobs/scholarships/events": the
+        // listings shown as cards under the reply (a snapshot).
+        listings: { type: [mongoose.Schema.Types.Mixed], default: undefined },
       },
     ],
   },

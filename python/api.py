@@ -83,6 +83,7 @@ import database       # ChromaDB operations and search queries
 import kb_ingest      # Admin URL ingestion jobs + admin Q&A chunks
 import kb_snapshot    # ChromaDB snapshot in Cloudflare R2 (ephemeral container disk)
 import listing_extract  # Job/scholarship/event field extraction from a link
+import career         # Profile-to-listing similarity + apply-help drafts for students
 import question_cluster  # Grouping of similar unanswered questions
 import system_health  # Provider / KB checks for the admin health page
 import transcribe as transcribe_module  # Whisper model state (for /health/details); `transcribe` is the endpoint below
@@ -765,6 +766,71 @@ def upload_document(
         "source": src,
         "chunks_added": len(ids),
     }
+
+
+# =============================================================
+# DOCUMENT TEXT — plain text of an uploaded PDF/DOCX/TXT (internal, Node only)
+# =============================================================
+# Used for a student's CV (skills for the match score) and for an admin
+# creating a listing from a document. Nothing is stored here.
+
+MAX_DOCUMENT_TEXT_CHARS = 30000
+
+
+@app.post("/documents/text", dependencies=[Depends(require_internal_secret)])
+def document_text(file: UploadFile = File(...)):
+    content = _read_upload(file, MAX_DOCUMENT_BYTES, "Document")
+    if not content:
+        raise HTTPException(status_code=400, detail="Empty file")
+    elements = _extract_structured_elements(file.filename, content)
+    text = "\n\n".join(e["text"] for e in elements if e.get("text")).strip()
+    if not text:
+        raise HTTPException(
+            status_code=400,
+            detail="No text found in this file (a scanned PDF has no text layer; upload a text PDF or DOCX)",
+        )
+    return {"text": text[:MAX_DOCUMENT_TEXT_CHARS], "chars": len(text), "truncated": len(text) > MAX_DOCUMENT_TEXT_CHARS}
+
+
+# =============================================================
+# CAREER — match similarity + apply help (internal, Node only)
+# =============================================================
+
+class SimilarityItem(BaseModel):
+    id: str = Field(..., max_length=64)
+    text: str = Field(..., max_length=4000)
+
+
+class SimilarityBody(BaseModel):
+    profile: str = Field(..., max_length=4000)
+    items: List[SimilarityItem] = Field(..., max_length=400)
+
+
+@app.post("/career/similarity", dependencies=[Depends(require_internal_secret)])
+def career_similarity(body: SimilarityBody):
+    scores = career.similarity(
+        _get_embedding_model(), body.profile, [i.model_dump() for i in body.items]
+    )
+    return {"scores": scores}
+
+
+class AssistBody(BaseModel):
+    task: Literal["cover_letter", "cv_tips", "sop", "checklist"]
+    language: Literal["english", "roman_urdu"] = "english"
+    profile: dict = Field(default_factory=dict)
+    listing: dict = Field(default_factory=dict)
+
+
+@app.post("/career/assist", dependencies=[Depends(require_internal_secret)])
+def career_assist(body: AssistBody):
+    try:
+        text = career.assist(body.task, body.profile, body.listing, body.language)
+    except rag.LLMUnavailableError as exc:
+        raise HTTPException(status_code=503, detail="The AI is busy right now. Please try again in a minute.") from exc
+    except Exception as exc:  # provider errors
+        print(f"  /career/assist failed: {type(exc).__name__}: {exc}")
+        raise HTTPException(status_code=503, detail="The AI is busy right now. Please try again in a minute.") from exc
+    return {"text": text}
 
 
 # =============================================================

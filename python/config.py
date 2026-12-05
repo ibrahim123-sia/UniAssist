@@ -284,6 +284,11 @@ LISTING_LLM_MAX_CHARS_LOCAL = 6000   # Ollama's default 2k-4k token context can'
 # gpt-oss spends hidden reasoning tokens from this budget too; at 1500 a long
 # job description was cut off mid-JSON (finish_reason "length") 2 times in 3.
 LISTING_LLM_MAX_TOKENS = 3000
+
+# Career helper drafts (cover letter, CV tips, SOP outline, checklist) for a
+# student on the jobs / scholarships pages. gpt-oss spends part of the budget
+# on hidden reasoning, so this is larger than the ~300-word answer itself.
+CAREER_ASSIST_MAX_TOKENS = int(os.getenv("CAREER_ASSIST_MAX_TOKENS", "1800"))
 LISTING_JOB_WORKERS = 4              # background /listings/extract-jobs running at once
 LISTING_JOB_TTL = 15 * 60            # seconds a finished extract job stays pollable
 LISTING_JOB_MAX = 200                # extract jobs kept in memory (oldest finished dropped first)

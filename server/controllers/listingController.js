@@ -11,10 +11,12 @@ import Listing, {
 } from "../models/Listing.js";
 import { LISTING_UPLOAD_DIR } from "../middlewares/upload.js";
 import { deleteUpload } from "../services/fileStore.js";
-import { extractListing, startExtractJob, getExtractJob } from "../services/pythonClient.js";
+import { extractListing, startExtractJob, getExtractJob, documentText } from "../services/pythonClient.js";
 import { escapeRegex } from "../utils/regex.js";
 import { withKeyLock } from "../utils/keyedLock.js";
 import { STUDENT_PROGRAMS } from "../utils/programs.js";
+import { personalize, isStudent, savedIds } from "../services/personalize.js";
+import { normalizeSkillList } from "../utils/skills.js";
 
 // Every admin-editable field (besides `status`, handled separately).
 const TEXT_FIELDS = [
@@ -31,10 +33,19 @@ const TEXT_FIELDS = [
   "amount",
   "eligibility",
   "degreeLevel",
+  "country",
   "eventTime",
   "posterUrl",
 ];
 const URL_FIELDS = new Set(["applyUrl", "sourceUrl"]);
+// Scholarship criteria / yearly cycle: [key, min, max, wholeNumber]
+const NUMBER_FIELDS = [
+  ["minCgpa", 0, 4, false],
+  ["minIelts", 0, 9, false],
+  ["minWorkYears", 0, 20, false],
+  ["cycleOpens", 1, 12, true],
+  ["cycleCloses", 1, 12, true],
+];
 const KIND_ERROR = "kind must be job, scholarship or event";
 
 const parsePaging = (query, defaultLimit = 25) => ({
@@ -116,6 +127,24 @@ function pickListingFields(body) {
       return { error: `programs must be a list of: ${STUDENT_PROGRAMS.join(", ")}` };
     }
     fields.programs = [...new Set(programs)];
+  }
+  if ("skills" in body) {
+    const skills = body.skills ?? [];
+    if (!Array.isArray(skills) || skills.some((x) => typeof x !== "string")) return { error: "skills must be a list" };
+    fields.skills = normalizeSkillList(skills, 40);
+  }
+  for (const [key, min, max, integer] of NUMBER_FIELDS) {
+    if (!(key in body)) continue;
+    const value = body[key];
+    if (value === null || value === "") {
+      fields[key] = null;
+      continue;
+    }
+    const n = Number(value);
+    if (!Number.isFinite(n) || n < min || n > max || (integer && !Number.isInteger(n))) {
+      return { error: `${key} must be ${integer ? "a whole number" : "a number"} from ${min} to ${max}` };
+    }
+    fields[key] = n;
   }
   if ("kind" in body) {
     if (!LISTING_KINDS.includes(body.kind)) return { error: KIND_ERROR };
@@ -387,38 +416,68 @@ export const startScrapeJob = async (req, res) => {
   try {
     const { url, kind, text, error: inputError } = parseScrapeRequest(req.body);
     if (inputError) return res.status(400).json({ success: false, message: inputError });
-
-    const preExisting = await findDuplicate(kind, url);
-    if (preExisting) return duplicateResponse(res, preExisting);
-
-    let jobId;
-    try {
-      jobId = await startExtractJob(url, kind, text);
-    } catch (error) {
-      const status = error.status || 502;
-      if (status >= 500) console.error("startScrapeJob: could not start extraction:", error.message);
-      return res.status(status).json({ success: false, message: error.message });
-    }
-
-    pruneScrapeJobs();
-    scrapeJobs.set(jobId, {
-      jobId,
-      adminId: req.user._id,
-      url,
-      kind,
-      listingId: null,
-      createdAt: Date.now(),
-      stage: "queued",
-      finishedAt: null,
-      final: null,
-      saving: null,
-    });
-    res.status(202).json({ success: true, jobId });
+    await beginScrapeJob(req, res, { url, kind, text });
   } catch (error) {
     console.error("startScrapeJob error:", error);
     res.status(500).json({ success: false, message: "Failed to start scraping" });
   }
 };
+
+// POST /api/admin/listings/scrape-doc (multipart: `file`, `url`, `kind`) —
+// a PDF/Word/text document (e.g. a job ad or scholarship notice) instead of
+// a web page; its text goes through the same AI extraction as pasted text.
+// `url` is where students apply / read more.
+export const startDocumentScrapeJob = async (req, res) => {
+  try {
+    if (!req.file) return res.status(400).json({ success: false, message: "Choose a document to upload" });
+    const { url, kind, error: inputError } = parseScrapeRequest({ url: req.body?.url, kind: req.body?.kind });
+    if (inputError) return res.status(400).json({ success: false, message: inputError });
+    const ext = { "application/pdf": "pdf", "text/plain": "txt" }[req.file.mimetype] || "docx";
+    let text;
+    try {
+      text = (await documentText(req.file.buffer, `listing.${ext}`)).trim();
+    } catch (error) {
+      return res.status(error.status || 502).json({ success: false, message: error.message });
+    }
+    if (text.length < PASTED_TEXT_MIN) {
+      return res.status(400).json({ success: false, message: "The document has too little text to read a listing from" });
+    }
+    await beginScrapeJob(req, res, { url, kind, text: text.slice(0, PASTED_TEXT_MAX) });
+  } catch (error) {
+    console.error("startDocumentScrapeJob error:", error);
+    res.status(500).json({ success: false, message: "Failed to start reading the document" });
+  }
+};
+
+// Start the Python extraction job and register it for polling.
+async function beginScrapeJob(req, res, { url, kind, text }) {
+  const preExisting = await findDuplicate(kind, url);
+  if (preExisting) return duplicateResponse(res, preExisting);
+
+  let jobId;
+  try {
+    jobId = await startExtractJob(url, kind, text);
+  } catch (error) {
+    const status = error.status || 502;
+    if (status >= 500) console.error("startScrapeJob: could not start extraction:", error.message);
+    return res.status(status).json({ success: false, message: error.message });
+  }
+
+  pruneScrapeJobs();
+  scrapeJobs.set(jobId, {
+    jobId,
+    adminId: req.user._id,
+    url,
+    kind,
+    listingId: null,
+    createdAt: Date.now(),
+    stage: "queued",
+    finishedAt: null,
+    final: null,
+    saving: null,
+  });
+  res.status(202).json({ success: true, jobId });
+}
 
 // GET /api/admin/listings/scrape-jobs/:jobId — only for the admin who started it.
 export const getScrapeJob = async (req, res) => {
@@ -630,7 +689,7 @@ export const uploadListingPoster = (req, res) => {
 // ---------------------------------------------------------------- student
 
 // Internal bookkeeping students don't need.
-const PUBLIC_PROJECTION = { createdBy: 0, extractedBy: 0, __v: 0 };
+const PUBLIC_PROJECTION = { createdBy: 0, extractedBy: 0, __v: 0, submittedBy: 0, source: 0 };
 
 // A student only sees the jobs/scholarships meant for their program, plus
 // those open to everyone. Staff, admins and students without a program see all.
@@ -651,6 +710,28 @@ const searchClause = (search) => {
     ],
   };
 };
+
+// ?saved=true → only what this student saved.
+const savedClause = (req) => {
+  if (req.query.saved !== "true") return null;
+  return { _id: { $in: [...savedIds(req.user)].map((id) => new mongoose.Types.ObjectId(id)) } };
+};
+
+// ?sort=match → best match first. Scores need every candidate, so this reads
+// up to MATCH_SORT_CAP listings, scores them, then pages in memory.
+const MATCH_SORT_CAP = 300;
+const wantsMatchSort = (req) => req.query.sort === "match" && isStudent(req.user);
+
+async function matchSorted(req, filter, fallbackSort, { limit, offset }) {
+  const [candidates, total] = await Promise.all([
+    Listing.find(filter).select(PUBLIC_PROJECTION).sort(fallbackSort).limit(MATCH_SORT_CAP),
+    Listing.countDocuments(filter),
+  ]);
+  const scored = await personalize(req.user, candidates);
+  // Stable sort keeps the deadline/date order among equal scores.
+  scored.sort((a, b) => (b.match?.score ?? -1) - (a.match?.score ?? -1));
+  return { success: true, listings: scored.slice(offset, offset + limit), total: Math.min(total, MATCH_SORT_CAP) };
+}
 
 // Events: upcoming ones (still running today) soonest first; with
 // includePast=true every event, latest first; with past=true only events
@@ -673,10 +754,13 @@ async function listPublishedEvents(req, res) {
       { eventEndDate: null, eventDate: { $gte: today } },
     ];
   }
-  const text = searchClause(search);
-  if (text) filter.$and = [text];
+  const and = [searchClause(search), savedClause(req)].filter(Boolean);
+  if (and.length) filter.$and = and;
 
   const order = past ? -1 : 1;
+  if (wantsMatchSort(req)) {
+    return res.json(await matchSorted(req, filter, { eventDate: order, publishedAt: -1, _id: -1 }, { limit, offset }));
+  }
   const [listings, total] = await Promise.all([
     Listing.find(filter)
       .select(PUBLIC_PROJECTION)
@@ -685,7 +769,7 @@ async function listPublishedEvents(req, res) {
       .limit(limit),
     Listing.countDocuments(filter),
   ]);
-  res.json({ success: true, listings, total });
+  res.json({ success: true, listings: await personalize(req.user, listings), total });
 }
 
 export const listPublishedListings = async (req, res) => {
@@ -706,8 +790,11 @@ export const listPublishedListings = async (req, res) => {
     if (includeExpired !== "true") {
       filter.$or = [{ deadline: null }, { deadline: { $gte: today } }];
     }
-    const and = [searchClause(search), programClause(req.user)].filter(Boolean);
+    const and = [searchClause(search), programClause(req.user), savedClause(req)].filter(Boolean);
     if (and.length) filter.$and = and;
+    if (wantsMatchSort(req)) {
+      return res.json(await matchSorted(req, filter, { deadline: 1, publishedAt: -1, _id: -1 }, { limit, offset }));
+    }
 
     // Order: upcoming deadlines (soonest first), then open-ended listings,
     // then (only with includeExpired) closed ones, most recently closed first.
@@ -747,7 +834,7 @@ export const listPublishedListings = async (req, res) => {
       ]),
       Listing.countDocuments(filter),
     ]);
-    res.json({ success: true, listings, total });
+    res.json({ success: true, listings: await personalize(req.user, listings), total });
   } catch (error) {
     console.error("listPublishedListings error:", error);
     res.status(500).json({ success: false, message: "Failed to load listings" });
@@ -767,7 +854,8 @@ export const getPublishedListing = async (req, res) => {
       ...(forProgram ? { $and: [forProgram] } : {}),
     }).select(PUBLIC_PROJECTION);
     if (!listing) return res.status(404).json({ success: false, message: "Listing not found" });
-    res.json({ success: true, listing });
+    const [personal] = await personalize(req.user, [listing]);
+    res.json({ success: true, listing: personal });
   } catch (error) {
     console.error("getPublishedListing error:", error);
     res.status(500).json({ success: false, message: "Failed to load listing" });

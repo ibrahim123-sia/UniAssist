@@ -131,3 +131,44 @@ export const userChatLimiter = rateLimit({
   keyGenerator: (req) => (req.user?._id ? `u:${req.user._id}` : ipKeyGenerator(req.ip)),
   message: tooMany("You're sending messages too quickly. Please wait a minute."),
 });
+
+// Student "help me apply" drafts — each one is an LLM call on the shared key.
+export const careerAssistLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 15,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  keyGenerator: byUser,
+  message: tooMany("You've asked for a lot of drafts. Please try again in a while."),
+});
+
+// Student CV upload — each one is a document parse in the AI service.
+export const cvUploadLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 10,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  keyGenerator: byUser,
+  message: tooMany("Too many CV uploads. Please try again later."),
+});
+
+// Live search on outside job sites (Careerjet / Jooble) — their free plans
+// have daily limits shared by every student.
+export const liveJobSearchLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 15,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  keyGenerator: byUser,
+  message: tooMany("Too many searches. Please wait a minute."),
+});
+
+// Public "Post an opportunity" form (no login) — by IP.
+export const opportunitySubmitLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 5,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  keyGenerator: (req) => ipKeyGenerator(req.ip),
+  message: tooMany("Too many submissions from this network. Please try again later."),
+});

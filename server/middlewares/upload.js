@@ -116,3 +116,26 @@ export const handleUploadError = (err, req, res, next) => {
   }
   next();
 };
+
+// A CV (student) or a job/scholarship document (admin): read into memory,
+// turned into text by the AI service, and never written to disk.
+export const DOCUMENT_TYPES = {
+  "application/pdf": ".pdf",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
+  "text/plain": ".txt",
+};
+const MAX_DOCUMENT_FILE_MB = 5;
+
+export const documentUpload = multer({
+  storage: multer.memoryStorage(),
+  fileFilter: filterFor(DOCUMENT_TYPES, "Upload a PDF, Word (.docx) or text file."),
+  limits: { fileSize: MAX_DOCUMENT_FILE_MB * 1024 * 1024, files: 1 },
+});
+
+export const handleDocumentUploadError = (err, req, res, next) => {
+  if (err instanceof multer.MulterError && err.code === "LIMIT_FILE_SIZE") {
+    return res.status(400).json({ success: false, message: `File too large (max ${MAX_DOCUMENT_FILE_MB}MB)` });
+  }
+  if (err) return res.status(400).json({ success: false, message: err.message });
+  next();
+};
