@@ -71,7 +71,7 @@ const DataSourcesSection = ({ data, checking }) => {
           {feeds.length > 0 && ` ${working} of ${feeds.length} feeds working${failing ? `, ${failing} failing` : ""}.`}
           {data.syncEnabled ? ` Synced every ${data.syncEveryHours} hours.` : " Automatic sync is off on this server."}
         </span>
-        <Link to="/admin/listings" className="ml-auto text-xs font-semibold hover:underline" style={{ color: C.link }}>
+        <Link to="/admin/listings?tab=sources" className="ml-auto text-xs font-semibold hover:underline" style={{ color: C.link }}>
           Manage feeds →
         </Link>
       </div>

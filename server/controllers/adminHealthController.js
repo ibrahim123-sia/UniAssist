@@ -90,7 +90,7 @@ const ORIGINS = {
 async function checkDataSources() {
   try {
     const [sources, byOrigin, bySource] = await Promise.all([
-      ListingSource.find().sort({ kind: 1, name: 1 }).lean(),
+      ListingSource.find({ removed: { $ne: true } }).sort({ kind: 1, name: 1 }).lean(),
       Listing.aggregate([{ $group: { _id: { origin: "$extractedBy", status: "$status" }, n: { $sum: 1 } } }]),
       Listing.aggregate([
         { $match: { "source.sourceId": { $ne: null } } },

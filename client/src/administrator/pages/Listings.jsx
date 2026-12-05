@@ -24,7 +24,10 @@ import {
   ClipboardPaste,
   Sparkles,
   FileUp,
+  Rss,
+  HeartPulse,
 } from "lucide-react";
+import { Link, useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import moment from "moment";
 import {
@@ -69,6 +72,7 @@ const TABS = [
   { key: "job", label: "Jobs", icon: Briefcase },
   { key: "scholarship", label: "Scholarships", icon: GraduationCap },
   { key: "event", label: "Events", icon: CalendarDays },
+  { key: "sources", label: "Sources", icon: Rss },
 ];
 
 const KIND_ICONS = { job: Briefcase, scholarship: GraduationCap, event: CalendarDays };
@@ -1140,9 +1144,35 @@ const ScrapePanel = ({ kind, onDraft, onOpen, onManual }) => {
   );
 };
 
+// The Sources tab: every official feed (jobs and scholarships) in one place.
+const SourcesView = ({ onChanged }) => (
+  <div className="space-y-4">
+    <div
+      className="rounded-card border p-4 text-sm flex flex-wrap items-center justify-between gap-3"
+      style={{ backgroundColor: C.surface, borderColor: C.border, color: C.text }}
+    >
+      <p>
+        Jobs and scholarships are imported from official public APIs and feeds, not scraped. New ones arrive as
+        drafts in the Jobs and Scholarships tabs, unless a source publishes automatically.
+      </p>
+      <Link
+        to="/admin/health"
+        className="text-xs font-semibold inline-flex items-center gap-1.5 hover:underline"
+        style={{ color: C.link }}
+      >
+        <HeartPulse className="w-3.5 h-3.5" /> Status of every source on System Health
+      </Link>
+    </div>
+    <ListingSourcesPanel kind="job" collapsible={false} onChanged={onChanged} />
+    <ListingSourcesPanel kind="scholarship" collapsible={false} onChanged={onChanged} />
+  </div>
+);
+
 const Listings = () => {
   const dispatch = useDispatch();
   const { listings, total, loading, error, submitting } = useSelector((s) => s.adminListing);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const showSources = searchParams.get("tab") === "sources";
 
   const [kind, setKind] = useState("job");
   const [status, setStatus] = useState("");
@@ -1164,12 +1194,17 @@ const Listings = () => {
   );
 
   useEffect(() => {
-    dispatch(fetchAdminListings(query));
-  }, [dispatch, query]);
+    if (!showSources) dispatch(fetchAdminListings(query));
+  }, [dispatch, query, showSources]);
 
   const reload = useCallback(() => dispatch(fetchAdminListings(query)), [dispatch, query]);
 
   const switchKind = (next) => {
+    if (next === "sources") {
+      setSearchParams({ tab: "sources" });
+      return;
+    }
+    if (showSources) setSearchParams({});
     if (next === kind) return;
     setKind(next);
     setPage(1);
@@ -1213,7 +1248,7 @@ const Listings = () => {
       <div className="flex flex-wrap items-center gap-2">
         {TABS.map((t) => {
           const Icon = t.icon;
-          const active = kind === t.key;
+          const active = showSources ? t.key === "sources" : kind === t.key;
           return (
             <button
               key={t.key}
@@ -1230,15 +1265,21 @@ const Listings = () => {
             </button>
           );
         })}
-        <button
-          onClick={() => openEditor(null, kind)}
-          className="ml-auto px-3 py-2 text-sm rounded-control border flex items-center gap-2 bg-surface border-border-strong text-label hover:bg-nav-hover transition-colors focus-ring"
-        >
-          <Plus className="w-4 h-4" />
-          Add manually
-        </button>
+        {!showSources && (
+          <button
+            onClick={() => openEditor(null, kind)}
+            className="ml-auto px-3 py-2 text-sm rounded-control border flex items-center gap-2 bg-surface border-border-strong text-label hover:bg-nav-hover transition-colors focus-ring"
+          >
+            <Plus className="w-4 h-4" />
+            Add manually
+          </button>
+        )}
       </div>
 
+      {showSources ? (
+        <SourcesView onChanged={reload} />
+      ) : (
+        <>
       <ScrapePanel
         kind={kind}
         onDraft={onDraft}
@@ -1246,7 +1287,20 @@ const Listings = () => {
         onManual={(sourceUrl, listingKind) => openEditor({ sourceUrl }, listingKind)}
       />
 
-      {!isEvent && <ListingSourcesPanel kind={kind} onChanged={reload} />}
+      {!isEvent && (
+        <p className="text-xs flex flex-wrap items-center gap-1.5" style={{ color: C.muted }}>
+          <Rss className="w-3.5 h-3.5" style={{ color: C.primary }} />
+          {kind === "job" ? "Jobs from official company feeds" : "Scholarships from the Erasmus feed and the MS list"} arrive here
+          as drafts (marked {kind === "job" ? "“From feed”" : "“From feed” or “MS catalog”"}).
+          <button
+            type="button"
+            onClick={() => switchKind("sources")}
+            className="font-semibold underline underline-offset-2 text-primary hover:text-primary-hover focus-ring rounded-sm"
+          >
+            Manage sources
+          </button>
+        </p>
+      )}
 
       <div className="flex flex-wrap items-center gap-3">
         <div className="relative flex-1 min-w-[200px]">
@@ -1390,6 +1444,9 @@ const Listings = () => {
       </AdminTable>
 
       <Pagination page={page} pageSize={PAGE_SIZE} total={total} onChange={setPage} />
+
+        </>
+      )}
 
       {editing && (
         <ListingEditor

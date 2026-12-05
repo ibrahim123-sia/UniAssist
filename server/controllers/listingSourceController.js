@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
 import ListingSource, { SOURCE_PROVIDERS } from "../models/ListingSource.js";
 import Listing from "../models/Listing.js";
-import { syncSource, syncAllSources, previewSource, seedDefaultSources } from "../services/listingSources.js";
+import { syncSource, syncAllSources, previewSource, seedDefaultSources, ERASMUS_DEFAULT_KEYWORDS } from "../services/listingSources.js";
 import { catalogListings } from "../data/msScholarships.js";
 
 // Admin: official feeds that jobs and scholarships are imported from, plus
@@ -67,7 +67,7 @@ const withCounts = async (sources) => {
 // GET /api/admin/listing-sources
 export const listSources = async (req, res) => {
   try {
-    const sources = await ListingSource.find().sort({ kind: 1, name: 1 });
+    const sources = await ListingSource.find({ removed: { $ne: true } }).sort({ kind: 1, name: 1 });
     res.json({ success: true, sources: await withCounts(sources), providers: PROVIDER_HELP });
   } catch (error) {
     console.error("listSources error:", error);
@@ -92,7 +92,12 @@ export const createSource = async (req, res) => {
   try {
     const { fields, error } = pickSource(req.body);
     if (error) return res.status(400).json({ success: false, message: error });
-    if (await ListingSource.exists({ provider: fields.provider, slug: fields.slug })) {
+    if (fields.provider === "erasmus") {
+      fields.pakistanOnly = false;
+      if (!fields.keywords?.length) fields.keywords = ERASMUS_DEFAULT_KEYWORDS;
+    }
+    const existing = await ListingSource.findOne({ provider: fields.provider, slug: fields.slug });
+    if (existing && !existing.removed) {
       return res.status(409).json({ success: false, message: "That source is already added" });
     }
     try {
@@ -100,7 +105,10 @@ export const createSource = async (req, res) => {
     } catch (err) {
       return res.status(400).json({ success: false, message: err.message || "Could not read that board" });
     }
-    const source = await ListingSource.create(fields);
+    // Adding a removed source again brings it back (with its history).
+    const source = existing
+      ? await ListingSource.findByIdAndUpdate(existing._id, { $set: { ...fields, removed: false, enabled: true } }, { new: true })
+      : await ListingSource.create(fields);
     const result = await syncSource(source, { adminId: req.user._id });
     const [view] = await withCounts([await ListingSource.findById(source._id)]);
     res.status(201).json({ success: true, source: view, result });
@@ -117,7 +125,7 @@ export const updateSource = async (req, res) => {
     const { provider, slug, ...rest } = req.body || {};
     const { fields, error } = pickSource(rest, { partial: true });
     if (error) return res.status(400).json({ success: false, message: error });
-    const source = await ListingSource.findByIdAndUpdate(req.params.id, { $set: fields }, { new: true });
+    const source = await ListingSource.findOneAndUpdate({ _id: req.params.id, removed: { $ne: true } }, { $set: fields }, { new: true });
     if (!source) return res.status(404).json({ success: false, message: "Source not found" });
     const [view] = await withCounts([source]);
     res.json({ success: true, source: view });
@@ -128,11 +136,15 @@ export const updateSource = async (req, res) => {
 };
 
 // DELETE /api/admin/listing-sources/:id — its listings stay (drafts can be
-// deleted from the list); they just stop syncing.
+// deleted from the list); they just stop syncing. The source is only marked
+// removed, so "Add recommended sources" won't bring it back.
 export const deleteSource = async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: "Source not found" });
-    const source = await ListingSource.findByIdAndDelete(req.params.id);
+    const source = await ListingSource.findOneAndUpdate(
+      { _id: req.params.id, removed: { $ne: true } },
+      { $set: { removed: true, enabled: false } }
+    );
     if (!source) return res.status(404).json({ success: false, message: "Source not found" });
     res.json({ success: true });
   } catch (error) {
@@ -145,7 +157,7 @@ export const deleteSource = async (req, res) => {
 export const syncOneSource = async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: "Source not found" });
-    const source = await ListingSource.findById(req.params.id);
+    const source = await ListingSource.findOne({ _id: req.params.id, removed: { $ne: true } });
     if (!source) return res.status(404).json({ success: false, message: "Source not found" });
     const result = await syncSource(source, { adminId: req.user._id });
     const [view] = await withCounts([await ListingSource.findById(source._id)]);
@@ -173,7 +185,8 @@ export const syncEverySource = async (req, res) => {
 export const addDefaultSources = async (req, res) => {
   try {
     const added = await seedDefaultSources();
-    res.json({ success: true, added });
+    const removed = await ListingSource.countDocuments({ removed: true });
+    res.json({ success: true, added, removed });
   } catch (error) {
     console.error("addDefaultSources error:", error);
     res.status(500).json({ success: false, message: "Failed to add the default sources" });

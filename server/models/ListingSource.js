@@ -19,6 +19,9 @@ const listingSourceSchema = new mongoose.Schema(
     name: { type: String, trim: true, required: true, maxlength: 120 },
     kind: { type: String, enum: ["job", "scholarship"], required: true },
     enabled: { type: Boolean, default: true },
+    // Removed by the admin. Kept (not deleted) so "Add recommended sources"
+    // doesn't bring it back; adding the same board again restores it.
+    removed: { type: Boolean, default: false },
     // Publish straight away, or leave as drafts for the admin to review.
     autoPublish: { type: Boolean, default: false },
     // Jobs: keep only postings located in Pakistan (or remote for Pakistan).

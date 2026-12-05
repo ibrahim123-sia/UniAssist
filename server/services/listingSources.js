@@ -458,7 +458,7 @@ export async function syncAllSources({ adminId = null } = {}) {
   if (syncing) return { skipped: true };
   syncing = true;
   try {
-    const sources = await ListingSource.find({ enabled: true }).sort({ createdAt: 1 });
+    const sources = await ListingSource.find({ enabled: true, removed: { $ne: true } }).sort({ createdAt: 1 });
     const results = [];
     for (const src of sources) {
       results.push({ id: src._id, name: src.name, ...(await syncSource(src, { adminId })) });
@@ -487,7 +487,8 @@ export const DEFAULT_SOURCES = [
   { provider: "erasmus", slug: "", name: "Erasmus Mundus catalogue", kind: "scholarship", pakistanOnly: false, keywords: ERASMUS_DEFAULT_KEYWORDS },
 ];
 
-// Adds any default source not there yet. → number added
+// Adds any default source not there yet (one the admin removed stays
+// removed). → number added
 export async function seedDefaultSources() {
   let added = 0;
   for (const s of DEFAULT_SOURCES) {

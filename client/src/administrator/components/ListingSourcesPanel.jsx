@@ -42,9 +42,11 @@ const Toggle = ({ on, onChange, label, disabled }) => (
   </label>
 );
 
-const ListingSourcesPanel = ({ kind, onChanged }) => {
+// `collapsible={false}` (the Sources tab): always open, no toggle header.
+const ListingSourcesPanel = ({ kind, onChanged, collapsible = true }) => {
   const token = useSelector((s) => s.auth.token);
-  const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const open = !collapsible || expanded;
   const [sources, setSources] = useState(null);
   const [busy, setBusy] = useState(null); // id | "all" | "add" | "defaults" | "catalog" | "preview"
   const [confirm, setConfirm] = useState(null);
@@ -108,7 +110,13 @@ const ListingSourcesPanel = ({ kind, onChanged }) => {
     const res = await call(token, "post", "/api/admin/listing-sources/defaults");
     setBusy(null);
     if (!res.success) return toast.error(res.message);
-    toast.success(res.added ? `Added ${res.added} recommended sources. Press "Sync all" to import.` : "All recommended sources are already added.");
+    toast.success(
+      res.added
+        ? `Added ${res.added} recommended sources. Press "Sync all" to import.`
+        : res.removed
+          ? "The other recommended sources are ones you removed. Add them again by name to bring them back."
+          : "All recommended sources are already added."
+    );
     load();
   };
 
@@ -130,6 +138,16 @@ const ListingSourcesPanel = ({ kind, onChanged }) => {
     else toast.error(res.message);
   };
 
+  const addErasmus = async () => {
+    setBusy("erasmus");
+    const res = await call(token, "post", "/api/admin/listing-sources", { provider: "erasmus", slug: "", name: "Erasmus Mundus catalogue" });
+    setBusy(null);
+    if (!res.success) return toast.error(res.message);
+    setSources((list) => [...(list || []), res.source]);
+    toast.success(`Erasmus Mundus feed added: ${res.result.created} new scholarships (drafts).`);
+    onChanged?.();
+  };
+
   const add = async (e) => {
     e.preventDefault();
     setBusy("add");
@@ -147,9 +165,10 @@ const ListingSourcesPanel = ({ kind, onChanged }) => {
     <section className="rounded-card border shadow-card" style={{ backgroundColor: C.surface, borderColor: C.border }}>
       <button
         type="button"
-        onClick={() => setOpen((o) => !o)}
-        className="w-full flex items-center justify-between gap-3 p-4 text-left focus-ring rounded-card"
-        aria-expanded={open}
+        onClick={() => collapsible && setExpanded((o) => !o)}
+        className={`w-full flex items-center justify-between gap-3 p-4 text-left rounded-card ${collapsible ? "focus-ring" : "cursor-default"}`}
+        aria-expanded={collapsible ? open : undefined}
+        tabIndex={collapsible ? 0 : -1}
       >
         <span className="flex items-start gap-3">
           <Rss className="w-4 h-4 mt-0.5" style={{ color: C.primary }} />
@@ -165,7 +184,8 @@ const ListingSourcesPanel = ({ kind, onChanged }) => {
             </span>
           </span>
         </span>
-        {open ? <ChevronDown className="w-4 h-4" style={{ color: C.muted }} /> : <ChevronRight className="w-4 h-4" style={{ color: C.muted }} />}
+        {collapsible &&
+          (open ? <ChevronDown className="w-4 h-4" style={{ color: C.muted }} /> : <ChevronRight className="w-4 h-4" style={{ color: C.muted }} />)}
       </button>
 
       {open && (
@@ -177,6 +197,11 @@ const ListingSourcesPanel = ({ kind, onChanged }) => {
             <button type="button" onClick={addDefaults} disabled={!!busy} className={btnPlain}>
               {busy === "defaults" ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />} Add recommended sources
             </button>
+            {kind === "scholarship" && sources && !mine.some((s) => s.provider === "erasmus") && (
+              <button type="button" onClick={addErasmus} disabled={!!busy} className={btnPlain}>
+                {busy === "erasmus" ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Rss className="w-3.5 h-3.5" />} Add Erasmus Mundus feed
+              </button>
+            )}
             {kind === "scholarship" && (
               <button type="button" onClick={importCatalog} disabled={!!busy} className={btnPlain}>
                 {busy === "catalog" ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plane className="w-3.5 h-3.5" />} Import MS-abroad scholarships
