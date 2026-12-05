@@ -12,10 +12,62 @@ import {
   Check,
   Loader2,
   FileWarning,
+  Briefcase,
+  GraduationCap,
+  CalendarDays,
+  ChevronRight,
 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import MarkdownContent from '../../components/MarkdownContent';
 import ComplaintForm, { ComplaintResult } from './ComplaintForm';
 import moment from 'moment';
+
+const LISTING_PAGES = {
+  job: { path: '/jobs', Icon: Briefcase },
+  scholarship: { path: '/scholarships', Icon: GraduationCap },
+  event: { path: '/events', Icon: CalendarDays },
+};
+
+// Cards under a "here are some jobs for you" reply.
+const ListingCards = ({ listings }) => (
+  <div className="mt-2 grid gap-1.5">
+    {listings.map((l) => {
+      const { path, Icon } = LISTING_PAGES[l.kind] || LISTING_PAGES.job;
+      const when = l.kind === 'event' ? l.eventDate : l.deadline;
+      return (
+        <Link
+          key={l._id}
+          to={`${path}?id=${l._id}`}
+          className="flex items-center gap-2.5 p-2 rounded-xl bg-surface border border-border text-text hover:border-border-strong hover:bg-row-hover focus-ring no-underline"
+        >
+          <span className="w-8 h-8 rounded-lg bg-icon-box text-primary dark:text-link flex items-center justify-center shrink-0">
+            <Icon className="w-4 h-4" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold truncate text-heading">{l.title}</span>
+            <span className="block text-xs text-muted truncate">
+              {[l.organization, l.location, when ? moment.utc(when).format('D MMM') : null].filter(Boolean).join(' · ')}
+            </span>
+          </span>
+          {typeof l.score === 'number' && (
+            <span
+              className={`text-xs font-bold px-2 py-0.5 rounded-full border whitespace-nowrap ${
+                l.score >= 55
+                  ? 'bg-success-bg text-success border-success-border'
+                  : l.score >= 35
+                    ? 'bg-warning-bg text-warning border-warning-border'
+                    : 'bg-surface-muted text-muted border-border-strong'
+              }`}
+            >
+              {l.score}%
+            </span>
+          )}
+          <ChevronRight className="w-4 h-4 text-muted shrink-0" />
+        </Link>
+      );
+    })}
+  </div>
+);
 
 // One chat bubble. Memoised and fed only stable props (primitives, the
 // message object from the store, and index-taking callbacks the page
@@ -135,9 +187,20 @@ const Message = ({
             />
           ) : (
             <div className="wrap-break-word">
-              <MarkdownContent content={message.content} />
+              {/* With cards below, the reply's bullet list of the same
+                  listings (kept for other clients) is left out. */}
+              <MarkdownContent
+                content={
+                  !isUser && message.listings?.length
+                    ? message.content.split('\n').filter((line) => !line.startsWith('- **')).join('\n')
+                    : message.content
+                }
+              />
             </div>
           )}
+
+          {/* Jobs / scholarships / events the bot found: open on their page */}
+          {!isUser && message.listings?.length > 0 && <ListingCards listings={message.listings} />}
 
           {/* Voice message metadata */}
           {message.type === 'voice' && message.voiceMeta && (

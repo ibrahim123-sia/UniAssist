@@ -12,7 +12,7 @@ const authHeader = (getState) => ({
 export const fetchListings = createAsyncThunk(
   "listing/fetch",
   async (
-    { kind, search = "", includeExpired = false, past = false, limit = 20, offset = 0 },
+    { kind, search = "", includeExpired = false, past = false, sort = "", saved = false, limit = 20, offset = 0 },
     { getState }
   ) => {
     try {
@@ -21,6 +21,8 @@ export const fetchListings = createAsyncThunk(
       if (search) params.set("search", search);
       if (includeExpired) params.set("includeExpired", "true");
       if (past) params.set("past", "true");
+      if (sort) params.set("sort", sort);
+      if (saved) params.set("saved", "true");
       params.set("limit", String(limit));
       params.set("offset", String(offset));
       const { data } = await axios.get(`/api/listings?${params.toString()}`, authHeader(getState));
@@ -53,7 +55,15 @@ const listingSlice = createSlice({
     scholarship: emptyFeed(),
     event: emptyFeed(),
   },
-  reducers: {},
+  reducers: {
+    // Saving/unsaving from a card updates every feed holding that listing.
+    listingSavedChanged: (state, action) => {
+      const { id, saved } = action.payload;
+      for (const feed of Object.values(state)) {
+        for (const item of feed.items) if (item._id === id) item.saved = saved;
+      }
+    },
+  },
   extraReducers: (builder) => {
     builder
       .addCase(fetchListings.pending, (state, action) => {
@@ -88,4 +98,5 @@ const listingSlice = createSlice({
   },
 });
 
+export const { listingSavedChanged } = listingSlice.actions;
 export default listingSlice.reducer;

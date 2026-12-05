@@ -23,6 +23,7 @@ import {
   RefreshCw,
   ClipboardPaste,
   Sparkles,
+  FileUp,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import moment from "moment";
@@ -34,7 +35,9 @@ import {
   updateListing,
   deleteListing,
   uploadListingPoster,
+  startDocumentScrapeJob,
 } from "../../redux/slices/adminListingSlice";
+import ListingSourcesPanel from "../components/ListingSourcesPanel";
 import AdminTable, { AdminTableRow, AdminTableCell } from "../components/AdminTable";
 import LoadingSkeleton from "../components/LoadingSkeleton";
 import EmptyState from "../components/EmptyState";
@@ -57,6 +60,7 @@ import {
   programShort,
   safeHref,
   STUDENT_PROGRAMS,
+  MONTHS,
 } from "../../utils/listings";
 
 const PAGE_SIZE = 25;
@@ -111,6 +115,8 @@ const toForm = (listing, kind) => {
   LISTING_FIELDS[kind].forEach((f) => {
     if (EVENT_DATE_KEYS.includes(f.key)) form[f.key] = eventDay(listing?.[f.key]);
     else if (f.type === "programs") form[f.key] = listing?.[f.key] || [];
+    else if (f.type === "skills") form[f.key] = (listing?.[f.key] || []).join(", ");
+    else if (f.type === "number" || f.type === "month") form[f.key] = listing?.[f.key] == null ? "" : String(listing[f.key]);
     else if (f.type === "date") form[f.key] = deadlineDay(listing?.[f.key]);
     else form[f.key] = listing?.[f.key] || "";
   });
@@ -125,6 +131,15 @@ const toPayload = (form, kind) => {
   LISTING_FIELDS[kind].forEach((f) => {
     if (f.type === "programs") {
       payload[f.key] = form[f.key] || [];
+      return;
+    }
+    if (f.type === "skills") {
+      payload[f.key] = String(form[f.key] || "").split(",").map((x) => x.trim()).filter(Boolean);
+      return;
+    }
+    if (f.type === "number" || f.type === "month") {
+      const raw = String(form[f.key] ?? "").trim();
+      payload[f.key] = raw === "" ? null : Number(raw);
       return;
     }
     const value = (form[f.key] || "").trim();
@@ -142,6 +157,12 @@ const validate = (form, kind, isNew, publishing) => {
   }
   const tooLong = LISTING_FIELDS[kind].find((f) => f.max && (form[f.key] || "").length > f.max);
   if (tooLong) return `${tooLong.label} is too long (max ${tooLong.max} characters).`;
+  const badNumber = LISTING_FIELDS[kind].find((f) => {
+    if (f.type !== "number" || String(form[f.key] ?? "").trim() === "") return false;
+    const n = Number(form[f.key]);
+    return !Number.isFinite(n) || n < f.min || n > f.max4;
+  });
+  if (badNumber) return `${badNumber.label} must be between ${badNumber.min} and ${badNumber.max4}.`;
   if (kind === "event") {
     if (publishing && !form.eventDate) return "Set the event date before publishing.";
     if (form.eventEndDate && !form.eventDate) return "Set the event date as well as the end date.";
@@ -297,7 +318,13 @@ const EXTRACTED_BY = {
   heuristic:
     "AI extraction was unavailable, so only basic details were picked up. Check every field before publishing.",
   manual: "Added manually.",
+  feed: "Imported from the organization's official job board or feed. Updated on every sync, and archived when it closes.",
+  submission: "Sent through the public Post an opportunity form. Check it before publishing.",
+  catalog: "From UniAssist's list of yearly Master's scholarships. Check this year's dates on the official page before publishing.",
 };
+
+// Where a listing came from, shown in the table (others: scraped/manual).
+const ORIGIN_LABELS = { feed: "From feed", submission: "Sent by employer", catalog: "MS catalog" };
 
 const ListingEditor = ({ listing, kind, submitting, onClose, onSaved, onDeleted }) => {
   const dispatch = useDispatch();
@@ -462,6 +489,14 @@ const ListingEditor = ({ listing, kind, submitting, onClose, onSaved, onDeleted 
                 {EXTRACTED_BY[listing.extractedBy] || ""}
               </p>
             )}
+            {!isNew && listing.submittedBy?.email && (
+              <p className="text-xs px-3 py-2 rounded-control border" style={{ borderColor: C.border, color: C.text }}>
+                Sent by <b>{listing.submittedBy.name}</b>
+                {listing.submittedBy.organization && <> ({listing.submittedBy.organization})</>} ·{" "}
+                <a href={`mailto:${listing.submittedBy.email}`} style={{ color: C.link }}>{listing.submittedBy.email}</a>
+                {listing.submittedBy.phone && <> · {listing.submittedBy.phone}</>}
+              </p>
+            )}
 
             <div>
               <label htmlFor={`${fieldId}-sourceUrl`} className="block text-xs font-semibold mb-1" style={{ color: C.label }}>
@@ -493,7 +528,7 @@ const ListingEditor = ({ listing, kind, submitting, onClose, onSaved, onDeleted 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {fields.map((f) => {
                 const value = form[f.key] || "";
-                const wide = f.long || f.key === "title" || ["url", "poster", "programs"].includes(f.type);
+                const wide = f.long || f.key === "title" || ["url", "poster", "programs", "skills"].includes(f.type);
                 return (
                   <div key={f.key} className={wide ? "sm:col-span-2" : ""}>
                     <label
@@ -524,6 +559,18 @@ const ListingEditor = ({ listing, kind, submitting, onClose, onSaved, onDeleted 
                         value={value}
                         onChange={(v) => setForm((cur) => ({ ...cur, [f.key]: v }))}
                       />
+                    ) : f.type === "month" ? (
+                      <select
+                        id={`${fieldId}-${f.key}`}
+                        value={value}
+                        onChange={set(f.key)}
+                        className="w-full px-3 py-2 text-sm rounded-control border focus:outline-none bg-input-bg border-input-border text-text focus:border-primary focus-ring"
+                      >
+                        <option value="">Not set</option>
+                        {MONTHS.map((m, i) => (
+                          <option key={m} value={String(i + 1)}>{m}</option>
+                        ))}
+                      </select>
                     ) : f.long ? (
                       <textarea
                         id={`${fieldId}-${f.key}`}
@@ -535,11 +582,14 @@ const ListingEditor = ({ listing, kind, submitting, onClose, onSaved, onDeleted 
                     ) : (
                       <input
                         id={`${fieldId}-${f.key}`}
-                        type={f.type || "text"}
+                        type={f.type === "skills" ? "text" : f.type || "text"}
                         value={value}
                         onChange={set(f.key)}
                         placeholder={f.placeholder}
                         maxLength={f.max}
+                        step={f.step}
+                        min={f.type === "number" ? f.min : undefined}
+                        max={f.type === "number" ? f.max4 : undefined}
                         className="w-full px-3 py-2 text-sm rounded-control border focus:outline-none bg-input-bg border-input-border text-text focus:border-primary focus-ring"
                       />
                     )}
@@ -704,6 +754,7 @@ const ScrapePanel = ({ kind, onDraft, onOpen, onManual }) => {
   const [run, setRun] = useState(null);
   // Blocked site: the listing text the admin copies from the page.
   const [paste, setPaste] = useState(null); // null | string
+  const docRef = useRef(null);
   const mountedRef = useRef(true);
   const onDraftRef = useRef(onDraft);
   useEffect(() => {
@@ -789,12 +840,17 @@ const ScrapePanel = ({ kind, onDraft, onOpen, onManual }) => {
   }, [dispatch, jobId]);
 
   // `text`: the listing pasted by the admin (nothing is fetched then).
-  const start = async (target, scrapeKind, text) => {
+  // `file`: a PDF/Word/text document to read the listing from.
+  const start = async (target, scrapeKind, text, file) => {
     setNotice(null);
     setRun(null);
     setPaste(null);
     setStarting(true);
-    const res = await dispatch(startScrapeJob({ url: target, kind: scrapeKind, text })).unwrap();
+    const res = await dispatch(
+      file
+        ? startDocumentScrapeJob({ url: target, kind: scrapeKind, file })
+        : startScrapeJob({ url: target, kind: scrapeKind, text })
+    ).unwrap();
     if (!mountedRef.current) return;
     setStarting(false);
     if (res.success && res.jobId) {
@@ -803,6 +859,7 @@ const ScrapePanel = ({ kind, onDraft, onOpen, onManual }) => {
         kind: scrapeKind,
         url: target,
         text,
+        file,
         startedAt: Date.now(),
         endedAt: null,
         job: { status: "running", stage: "queued", stageLabel: "Starting…" },
@@ -896,6 +953,40 @@ const ScrapePanel = ({ kind, onDraft, onOpen, onManual }) => {
           >
             Paste the text instead
           </button>
+          {kind !== "event" && (
+            <>
+              {" "}or{" "}
+              <button
+                type="button"
+                onClick={() => {
+                  if (!isHttpUrl(url.trim())) {
+                    setNotice({ type: "error", message: "First enter the link where students apply, then choose the document." });
+                    return;
+                  }
+                  docRef.current?.click();
+                }}
+                className="font-semibold underline underline-offset-2 text-primary hover:text-primary-hover focus-ring rounded-sm inline-flex items-center gap-1"
+              >
+                <FileUp className="w-3 h-3" /> upload a PDF/Word document
+              </button>
+            </>
+          )}
+          <input
+            ref={docRef}
+            type="file"
+            accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (!file) return;
+              if (file.size > 5 * 1024 * 1024) {
+                setNotice({ type: "error", message: "The document must be under 5MB." });
+                return;
+              }
+              start(url.trim(), kind, undefined, file);
+            }}
+          />
         </p>
       )}
 
@@ -941,7 +1032,7 @@ const ScrapePanel = ({ kind, onDraft, onOpen, onManual }) => {
               {failed && !run.blocked && (
                 <button
                   type="button"
-                  onClick={() => start(run.url, run.kind, run.text)}
+                  onClick={() => start(run.url, run.kind, run.text, run.file)}
                   className="px-3 py-1 text-xs rounded-control font-bold text-on-primary inline-flex items-center gap-1.5 bg-primary hover:bg-primary-hover transition-colors focus-ring"
                 >
                   <RotateCcw className="w-3.5 h-3.5" /> Retry
@@ -1155,6 +1246,8 @@ const Listings = () => {
         onManual={(sourceUrl, listingKind) => openEditor({ sourceUrl }, listingKind)}
       />
 
+      {!isEvent && <ListingSourcesPanel kind={kind} onChanged={reload} />}
+
       <div className="flex flex-wrap items-center gap-3">
         <div className="relative flex-1 min-w-[200px]">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: C.muted }} />
@@ -1257,6 +1350,7 @@ const Listings = () => {
                       <div className="text-xs truncate" style={{ color: C.muted }}>
                         {l.organization || "—"}
                         {l.programs?.length > 0 && ` · For ${l.programs.map(programShort).join(", ")}`}
+                        {ORIGIN_LABELS[l.extractedBy] && ` · ${ORIGIN_LABELS[l.extractedBy]}`}
                       </div>
                     </div>
                   </AdminTableCell>

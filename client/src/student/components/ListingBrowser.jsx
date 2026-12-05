@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
+import { Link, useSearchParams } from "react-router-dom";
+import toast from "react-hot-toast";
 import {
   Search,
   MapPin,
@@ -11,11 +13,22 @@ import {
   RefreshCw,
   CalendarDays,
   Clock,
+  Bookmark,
+  BookmarkCheck,
+  CalendarPlus,
+  Sparkles,
+  Target,
 } from "lucide-react";
-import { fetchListings } from "../../redux/slices/listingSlice";
+import { fetchListings, listingSavedChanged } from "../../redux/slices/listingSlice";
 import AdminModal from "../../administrator/components/AdminModal";
 import { useDebouncedSearch } from "../../administrator/utils/useDebouncedSearch";
 import { KIND_LABELS, deadlineInfo, eventInfo, posterSrc, programShort, safeHref, sameUrl } from "../../utils/listings";
+import { setSaved, getListing, downloadCalendar } from "../../utils/careerApi";
+import { MatchBadge, EligibilityChip } from "./listing/MatchBadge";
+import MatchDetails from "./listing/MatchDetails";
+import AssistPanel from "./listing/AssistPanel";
+import MsPlanPanel from "./listing/MsPlanPanel";
+import LiveJobs from "./listing/LiveJobs";
 
 const PAGE_SIZE = 20;
 
@@ -48,11 +61,12 @@ const toneClasses = (tone) => TONE_CLASSES[tone] || TONE_CLASSES.closed;
 
 const tagsFor = (l, kind) =>
   ((l.kind || kind) === "scholarship"
-    ? [l.fundingType, l.amount, l.degreeLevel]
+    ? [l.fundingType, l.amount, l.degreeLevel, l.country]
     : [l.employmentType, l.salary]
   )
     .concat(l.programs?.length ? `For ${l.programs.map(programShort).join(", ")}` : [])
-    .filter(Boolean);
+    .filter(Boolean)
+    .filter((t, i, a) => a.indexOf(t) === i);
 
 const DeadlineChip = ({ deadline }) => {
   const info = deadlineInfo(deadline);
@@ -157,40 +171,136 @@ const Section = ({ title, text }) =>
     </section>
   ) : null;
 
+// Bookmark toggle on a card / in the detail view. For events it's "Remind me".
+const SaveButton = ({ listing, onToggle, withLabel = false }) => {
+  const saved = !!listing.saved;
+  const Icon = saved ? BookmarkCheck : Bookmark;
+  const isEvent = listing.kind === "event";
+  const label = saved ? (isEvent ? "Reminder on" : "Saved") : isEvent ? "Remind me" : "Save";
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        onToggle(listing);
+      }}
+      aria-pressed={saved}
+      title={saved ? "Saved: you'll get a reminder before the date" : "Save and get a reminder before the date"}
+      className={
+        withLabel
+          ? `px-3 py-2 text-sm font-semibold rounded-control inline-flex items-center gap-1.5 border focus-ring transition-colors ${
+              saved ? "bg-icon-box border-primary text-primary dark:text-link" : "bg-surface border-border-strong text-label hover:bg-nav-hover"
+            }`
+          : `p-1.5 rounded-control focus-ring transition-colors ${saved ? "text-primary dark:text-link" : "text-muted hover:text-text hover:bg-nav-hover"}`
+      }
+    >
+      <Icon className="w-4 h-4" />
+      {withLabel ? label : <span className="sr-only">{label}</span>}
+    </button>
+  );
+};
+
 // Events: Upcoming (default) / Past (`past=true` → past only). Jobs and
-// scholarships: "Show closed" (`includeExpired=true`).
-const feedQuery = (kind, search, showOld, offset) => ({
+// scholarships: "Show closed" (`includeExpired=true`). Students can sort by
+// match and show only what they saved.
+const feedQuery = (kind, search, showOld, offset, { byMatch, savedOnly }) => ({
   kind,
   search,
   ...(kind === "event" ? { past: showOld } : { includeExpired: showOld }),
+  sort: byMatch ? "match" : "",
+  saved: savedOnly,
   limit: PAGE_SIZE,
   offset,
 });
+
+const ToggleChip = ({ on, onClick, icon, children }) => {
+  const Icon = icon;
+  return (
+  <button
+    type="button"
+    onClick={onClick}
+    aria-pressed={on}
+    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium border focus-ring transition-colors ${
+      on ? "bg-primary text-on-primary border-primary" : "bg-surface border-border-strong text-label hover:bg-nav-hover"
+    }`}
+  >
+    <Icon className="w-3.5 h-3.5" /> {children}
+  </button>
+  );
+};
 
 // Student-facing list of admin-published jobs, scholarships or events.
 const ListingBrowser = ({ kind }) => {
   const dispatch = useDispatch();
   const feed = useSelector((s) => s.listing[kind]);
+  const token = useSelector((s) => s.auth.token);
+  const isStudent = useSelector((s) => s.auth.user?.role === "student");
   const program = useSelector((s) => (s.auth.user?.role === "student" ? s.auth.user.program : null));
   const { input, setInput, search } = useDebouncedSearch();
+  const [searchParams, setSearchParams] = useSearchParams();
   // Jobs/scholarships: "Show closed" deadlines. Events: the Past tab.
   const [showOld, setShowOld] = useState(false);
+  const [byMatch, setByMatch] = useState(isStudent);
+  const [savedOnly, setSavedOnly] = useState(false);
   const [selected, setSelected] = useState(null);
 
   const isEvent = kind === "event";
   const labels = KIND_LABELS[kind];
   const copy = COPY[kind];
   const EmptyIcon = copy.icon;
+  const opts = { byMatch, savedOnly };
 
   useEffect(() => {
-    dispatch(fetchListings(feedQuery(kind, search, showOld, 0)));
-  }, [dispatch, kind, search, showOld]);
+    dispatch(fetchListings(feedQuery(kind, search, showOld, 0, { byMatch, savedOnly })));
+  }, [dispatch, kind, search, showOld, byMatch, savedOnly]);
 
-  const reload = () => dispatch(fetchListings(feedQuery(kind, search, showOld, 0)));
-  const loadMore = () =>
-    dispatch(fetchListings(feedQuery(kind, search, showOld, feed.items.length)));
+  // ?id=<listing> (links from chat, notifications, the MS plan) opens it.
+  const openId = searchParams.get("id");
+  useEffect(() => {
+    if (!openId || selected?._id === openId) return;
+    const inFeed = feed.items.find((l) => l._id === openId);
+    if (inFeed) {
+      setSelected(inFeed);
+      return;
+    }
+    let alive = true;
+    getListing(token, openId).then((res) => {
+      if (!alive) return;
+      if (res.success) setSelected(res.listing);
+      else toast.error("That listing is no longer available.");
+    });
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openId, token]);
+
+  const openListing = (id) => setSearchParams({ id });
+  const closeListing = () => {
+    setSelected(null);
+    if (searchParams.get("id")) setSearchParams({}, { replace: true });
+  };
+
+  const reload = () => dispatch(fetchListings(feedQuery(kind, search, showOld, 0, opts)));
+  const loadMore = () => dispatch(fetchListings(feedQuery(kind, search, showOld, feed.items.length, opts)));
+
+  const toggleSaved = async (listing) => {
+    const next = !listing.saved;
+    const res = await setSaved(token, listing._id, next);
+    if (!res.success) return toast.error(res.message);
+    dispatch(listingSavedChanged({ id: listing._id, saved: next }));
+    setSelected((s) => (s && s._id === listing._id ? { ...s, saved: next } : s));
+    toast.success(next ? (listing.kind === "event" ? "We'll remind you a day before." : "Saved. We'll remind you 3 days before the deadline.") : "Removed from saved");
+    if (savedOnly && !next) reload();
+  };
+
+  const addToCalendar = async (listing) => {
+    const res = await downloadCalendar(token, listing);
+    if (res && res.success === false) toast.error(res.message);
+  };
 
   const { items, total, loading, error, loaded } = feed;
+  const showNudge = isStudent && loaded && items.length > 0 && items.every((l) => !l.match);
   // "Original post" always links the scraped page; Apply/Register only shows
   // for a separate application/registration link (not the same page again).
   const sourceHref = safeHref(selected?.sourceUrl);
@@ -198,6 +308,7 @@ const ListingBrowser = ({ kind }) => {
   const applyUrl = applyCandidate && !sameUrl(applyCandidate, sourceHref) ? applyCandidate : null;
   const selectedEvent = isEvent && selected ? eventInfo(selected) : null;
   const selectedRegistration = isEvent && selected ? deadlineInfo(selected.deadline) : null;
+  const canCalendar = selected && (selected.kind === "event" ? !!selected.eventDate : !!selected.deadline);
 
   return (
     <div className="h-full overflow-y-auto bg-bg text-text">
@@ -209,8 +320,23 @@ const ListingBrowser = ({ kind }) => {
           <p className="text-sm mt-1 text-muted">
             {copy.subtitle}
             {program && !isEvent && <>, picked for {program} students</>}
+            {isStudent && byMatch && <>; best match first</>}
           </p>
         </div>
+
+        {isStudent && kind === "scholarship" && <MsPlanPanel onOpen={openListing} />}
+
+        {showNudge && (
+          <div className="mb-4 p-3 rounded-card border border-info-border bg-info-bg text-sm flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-2 text-text">
+              <Sparkles className="w-4 h-4 text-info" />
+              See how well each {labels.one.toLowerCase()} fits you, and what you're missing.
+            </span>
+            <Link to="/career-profile" className="px-3 py-1.5 rounded-control text-sm font-bold bg-primary text-on-primary hover:bg-primary-hover focus-ring">
+              Fill in your career profile
+            </Link>
+          </div>
+        )}
 
         <div className="flex flex-wrap items-center gap-3 mb-4">
           <div className="relative flex-1 min-w-[220px]">
@@ -261,6 +387,16 @@ const ListingBrowser = ({ kind }) => {
               Show closed
             </label>
           )}
+          {isStudent && (
+            <>
+              <ToggleChip on={byMatch} onClick={() => setByMatch((v) => !v)} icon={Target}>
+                Best match
+              </ToggleChip>
+              <ToggleChip on={savedOnly} onClick={() => setSavedOnly((v) => !v)} icon={Bookmark}>
+                Saved
+              </ToggleChip>
+            </>
+          )}
           <button
             onClick={reload}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium bg-surface border border-border-strong text-label hover:bg-nav-hover focus-ring transition-colors"
@@ -295,7 +431,9 @@ const ListingBrowser = ({ kind }) => {
           >
             <EmptyIcon className="w-12 h-12 mx-auto mb-3 text-muted" />
             <p className="text-base font-bold text-heading">
-              {search
+              {savedOnly
+                ? `You haven't saved any ${labels.many.toLowerCase()} yet.`
+                : search
                 ? `No ${labels.many.toLowerCase()} match “${search}”.`
                 : isEvent && !showOld
                 ? "No upcoming events right now."
@@ -304,7 +442,9 @@ const ListingBrowser = ({ kind }) => {
                 : `No ${labels.many.toLowerCase()} posted yet.`}
             </p>
             <p className="text-sm mt-1 text-muted">
-              {search
+              {savedOnly
+                ? "Tap the bookmark on any card to save it and get a reminder."
+                : search
                 ? "Try a different search."
                 : "Check back later — new ones appear here as soon as they're published."}
             </p>
@@ -313,19 +453,28 @@ const ListingBrowser = ({ kind }) => {
           <>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {items.map((l) => {
+                const open = () => openListing(l._id);
+                const onKey = (e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    open();
+                  }
+                };
                 if (isEvent) {
                   const info = eventInfo(l);
                   return (
-                    <button
+                    <div
                       key={l._id}
-                      onClick={() => setSelected(l)}
-                      className="text-left p-3 rounded-card border border-border bg-surface shadow-card transition-colors hover:border-border-strong hover:bg-row-hover focus-ring flex gap-3"
+                      role="button"
+                      tabIndex={0}
+                      onClick={open}
+                      onKeyDown={onKey}
+                      className="cursor-pointer text-left p-3 rounded-card border border-border bg-surface shadow-card transition-colors hover:border-border-strong hover:bg-row-hover focus-ring flex gap-3"
                       style={{ opacity: info?.past ? 0.7 : 1 }}
                     >
                       <Poster
                         url={l.posterUrl}
                         info={info}
-                       
                         className="w-20 h-24 sm:w-24 sm:h-28 rounded-control object-cover shrink-0"
                       />
                       <div className="min-w-0 flex-1 flex flex-col gap-1.5">
@@ -333,34 +482,48 @@ const ListingBrowser = ({ kind }) => {
                           <h3 className="font-bold line-clamp-2 text-heading">
                             {l.title}
                           </h3>
-                          <EventChip info={info} />
+                          <div className="flex items-center gap-1 shrink-0">
+                            <EventChip info={info} />
+                            {isStudent && !info?.past && <SaveButton listing={l} onToggle={toggleSaved} />}
+                          </div>
                         </div>
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
                           <EventMeta l={l} info={info} />
                         </div>
-                        {l.description && (
+                        {l.match?.reasons?.[0] && (
+                          <p className="text-xs text-success inline-flex items-center gap-1">
+                            <Sparkles className="w-3 h-3" /> {l.match.reasons[0]}
+                          </p>
+                        )}
+                        {l.description && !l.match?.reasons?.[0] && (
                           <p className="text-sm line-clamp-2 text-muted">
                             {l.description}
                           </p>
                         )}
                       </div>
-                    </button>
+                    </div>
                   );
                 }
                 const tags = tagsFor(l, kind);
                 const dl = deadlineInfo(l.deadline);
                 return (
-                  <button
+                  <div
                     key={l._id}
-                    onClick={() => setSelected(l)}
-                    className="text-left p-4 rounded-card border border-border bg-surface shadow-card transition-colors hover:border-border-strong hover:bg-row-hover focus-ring flex flex-col gap-2"
+                    role="button"
+                    tabIndex={0}
+                    onClick={open}
+                    onKeyDown={onKey}
+                    className="cursor-pointer text-left p-4 rounded-card border border-border bg-surface shadow-card transition-colors hover:border-border-strong hover:bg-row-hover focus-ring flex flex-col gap-2"
                     style={{ opacity: dl?.tone === "closed" ? 0.7 : 1 }}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <h3 className="font-bold line-clamp-2 text-heading">
                         {l.title}
                       </h3>
-                      <DeadlineChip deadline={l.deadline} />
+                      <div className="flex items-center gap-1 shrink-0">
+                        <DeadlineChip deadline={l.deadline} />
+                        {isStudent && <SaveButton listing={l} onToggle={toggleSaved} />}
+                      </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
                       {l.organization && (
@@ -382,7 +545,14 @@ const ListingBrowser = ({ kind }) => {
                         </span>
                       )}
                     </div>
-                    {l.description && (
+                    {(l.match || l.match?.eligibility) && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <MatchBadge match={l.match} />
+                        {l.match?.eligibility && <EligibilityChip eligibility={l.match.eligibility} />}
+                        {l.match?.reasons?.[0] && <span className="text-xs text-muted truncate max-w-full">{l.match.reasons[0]}</span>}
+                      </div>
+                    )}
+                    {l.description && !l.match && (
                       <p className="text-sm line-clamp-2 text-muted">
                         {l.description}
                       </p>
@@ -399,7 +569,7 @@ const ListingBrowser = ({ kind }) => {
                         ))}
                       </div>
                     )}
-                  </button>
+                  </div>
                 );
               })}
             </div>
@@ -416,16 +586,28 @@ const ListingBrowser = ({ kind }) => {
             )}
           </>
         )}
+
+        {isStudent && kind === "job" && <LiveJobs initialQuery={search} />}
       </div>
 
       <AdminModal
         open={!!selected}
-        onClose={() => setSelected(null)}
+        onClose={closeListing}
         title={selected?.title || labels.one}
         size="lg"
         footer={
           selected && (
             <>
+              {isStudent && <SaveButton listing={selected} onToggle={toggleSaved} withLabel />}
+              {canCalendar && (
+                <button
+                  type="button"
+                  onClick={() => addToCalendar(selected)}
+                  className="px-3 py-2 text-sm font-semibold rounded-control inline-flex items-center gap-1.5 bg-surface border border-border-strong text-label hover:bg-nav-hover focus-ring transition-colors"
+                >
+                  <CalendarPlus className="w-4 h-4" /> {isEvent ? "Add to calendar" : "Deadline to calendar"}
+                </button>
+              )}
               {sourceHref && (
                 <a
                   href={sourceHref}
@@ -456,7 +638,6 @@ const ListingBrowser = ({ kind }) => {
               <Poster
                 url={selected.posterUrl}
                 info={selectedEvent}
-               
                 className="w-full max-h-[420px] rounded-control object-contain"
               />
             )}
@@ -473,6 +654,7 @@ const ListingBrowser = ({ kind }) => {
                 <DeadlineChip deadline={selected.deadline} />
               </p>
             )}
+            {isStudent && selected.match && <MatchDetails listing={selected} />}
             <Section title="About this event" text={selected.description} />
           </div>
         )}
@@ -508,6 +690,8 @@ const ListingBrowser = ({ kind }) => {
                 ))}
               </div>
             )}
+            {isStudent && <MatchDetails listing={selected} />}
+            {isStudent && <AssistPanel listing={selected} />}
             <Section title="Description" text={selected.description} />
             <Section title="Requirements" text={selected.requirements} />
             <Section title="Eligibility" text={selected.eligibility} />

@@ -26,6 +26,29 @@ export const fetchAdminListings = createAsyncThunk(
   }
 );
 
+// Same as startScrapeJob, from an uploaded PDF/Word/text document instead of
+// a web page; `url` is where students apply.
+export const startDocumentScrapeJob = createAsyncThunk(
+  "adminListing/startDocumentScrapeJob",
+  async ({ url, kind, file }, { getState }) => {
+    try {
+      const form = new FormData();
+      form.append("url", url);
+      form.append("kind", kind);
+      form.append("file", file);
+      const { data } = await axios.post("/api/admin/listings/scrape-doc", form, authHeader(getState));
+      return data;
+    } catch (error) {
+      return {
+        success: false,
+        status: error.response?.status,
+        listing: error.response?.data?.listing,
+        message: errorMessage(error, "Could not read that document"),
+      };
+    }
+  }
+);
+
 // Scraping runs the page through the LLM on the Python side, so it can take
 // up to a minute: start a background job (202 {jobId}) and poll it. 409 means
 // the link was already added and carries that listing so the UI can open it.

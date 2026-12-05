@@ -15,6 +15,8 @@ import Issues from "./student/pages/Issues";
 import CreateIssue from "./student/pages/CreateIssue";
 import IssueDetail from "./student/pages/IssueDetail";
 import Scholarship from "./student/pages/Scholarship";
+import CareerProfile from "./student/pages/CareerProfile";
+import PostOpportunity from "./guest/PostOpportunity";
 import MyQuestions from "./student/pages/MyQuestions";
 import Profile from "./profile/Profile";
 import { fetchUser, setLoadingUser } from "./redux/slices/authSlice";
@@ -113,6 +115,7 @@ const App = () => {
         <Route path="/" element={<GuestChat />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
+        <Route path="/post-opportunity" element={<PostOpportunity />} />
 
         {/* Protected routes - Use MainLayout as parent */}
         <Route path="/" element={
@@ -138,6 +141,11 @@ const App = () => {
           <Route path="scholarships" element={
             <ProtectedRoute roles={["student"]}>
               <Scholarship />
+            </ProtectedRoute>
+          } />
+          <Route path="career-profile" element={
+            <ProtectedRoute roles={["student"]}>
+              <CareerProfile />
             </ProtectedRoute>
           } />
           <Route path="questions" element={

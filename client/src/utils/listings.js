@@ -129,21 +129,37 @@ const COMMON_BOTTOM = [
   { key: "applyUrl", label: "Apply link", type: "url" },
 ];
 
+// Skills the listing asks for (comma-separated in the form). Left empty, the
+// server reads them from the text.
+const SKILLS_FIELD = { key: "skills", label: "Skills it asks for", type: "skills", placeholder: "Read from the text when empty, e.g. Python, SQL, React" };
+
+export const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
 export const LISTING_FIELDS = {
   job: [
     ...COMMON_TOP,
     { key: "employmentType", label: "Employment type", placeholder: "e.g. Full-time, Internship" },
     { key: "salary", label: "Salary" },
     ...COMMON_BOTTOM,
+    SKILLS_FIELD,
   ],
   scholarship: [
     ...COMMON_TOP,
     { key: "fundingType", label: "Funding type", placeholder: "e.g. Fully funded" },
     { key: "amount", label: "Amount" },
     { key: "degreeLevel", label: "Degree level", placeholder: "e.g. Masters, PhD" },
+    { key: "country", label: "Country / region", placeholder: "e.g. Germany, Europe", max: 100 },
     ...COMMON_BOTTOM.slice(0, 2),
     { key: "eligibility", label: "Eligibility", long: true, rows: 4, max: 3000 },
     COMMON_BOTTOM[2],
+    // Criteria for the student eligibility check; left empty = read from the
+    // eligibility text when saved.
+    { key: "minCgpa", label: "Minimum CGPA (out of 4)", type: "number", step: "0.01", min: 0, max4: 4, placeholder: "Auto from text" },
+    { key: "minIelts", label: "Minimum IELTS", type: "number", step: "0.5", min: 0, max4: 9, placeholder: "Auto from text" },
+    { key: "minWorkYears", label: "Work experience (years)", type: "number", step: "0.5", min: 0, max4: 20, placeholder: "Auto from text" },
+    { key: "cycleOpens", label: "Usually opens", type: "month" },
+    { key: "cycleCloses", label: "Usually closes", type: "month" },
+    SKILLS_FIELD,
   ],
   // Events reuse organization/location/deadline/applyUrl under event names.
   event: [

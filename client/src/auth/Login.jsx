@@ -277,6 +277,15 @@ const Login = () => {
                       Create account
                     </Link>
                   </p>
+                  <p className="text-center text-xs mt-2 text-muted">
+                    Hiring MAJU students?{" "}
+                    <Link
+                      to="/post-opportunity"
+                      className="text-link hover:text-link-hover font-semibold transition-colors focus-ring rounded-sm"
+                    >
+                      Share a job or scholarship
+                    </Link>
+                  </p>
                 </div>
               </>
             ) : resetStep === 1 ? (
