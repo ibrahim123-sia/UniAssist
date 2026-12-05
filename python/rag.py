@@ -816,7 +816,76 @@ def _build_retrieval_query(question, history):
     return f"{prior_user}\n{question}"
 
 
-def _merge_search_results(result_sets, top_k):
+# Roman Urdu questions embed poorly with the English-trained MiniLM model, and
+# their filler words ("ka", "kya", "hai") pull in unrelated pages. A second
+# retrieval runs on an English rendering built from this word list (no LLM
+# call). Words not listed are kept as they are (names, "admission", "fee").
+_ROMAN_URDU_TO_EN = {
+    "kya": "what", "kiya": "what", "kab": "when date", "kahan": "where", "kidhar": "where", "kaise": "how", "kese": "how",
+    "kaisay": "how", "kaun": "who", "kon": "who", "kis": "which", "kitni": "how much", "kitna": "how much", "kitne": "how many",
+    "kyun": "why", "kyon": "why", "number": "phone number contact", "nambar": "phone number contact", "rabta": "contact",
+    "dakhla": "admission", "dakhila": "admission", "dakhle": "admission", "aakhri": "last", "akhri": "last",
+    "tareekh": "date", "tarikh": "date", "deadline": "last date deadline", "wazifa": "scholarship", "wazaif": "scholarships",
+    "imtihan": "exam", "imtehan": "exam", "pari": "paper", "natija": "result", "nateeja": "result", "hazri": "attendance",
+    "chutti": "holiday", "chuttiyan": "holidays", "talib": "student", "taleem": "education", "raqam": "amount",
+    "paise": "fee amount", "paisay": "fee amount", "shuru": "start", "khatam": "end", "jama": "submit", "jamaa": "submit",
+    "milta": "available", "milti": "available", "milte": "available", "daftar": "office", "pata": "address",
+    "address": "address location", "jagah": "location", "parhai": "study", "padhai": "study", "mazmoon": "subject",
+    "semester": "semester", "kahan": "where", "lagti": "charged", "lagta": "charged", "lagtay": "charged",
+}
+_ROMAN_URDU_FILLER = {
+    "ka", "ki", "ke", "ko", "se", "mein", "me", "main", "par", "pe", "hai", "hain", "he", "ho", "hota", "hoti", "hote",
+    "tha", "thi", "the", "batao", "bataen", "bataein", "bataiye", "bata", "do", "dein", "mujhe", "mjhe", "muje", "chahiye",
+    "chahie", "chahye", "aur", "or", "bhi", "b", "yeh", "ye", "woh", "wo", "is", "us", "iss", "uss", "apna", "apni", "mera",
+    "meri", "mere", "plz", "please", "sir", "madam", "zara", "kar", "karna", "karo", "kr", "krna", "liye", "lye", "wala",
+    "wali", "wale", "koi", "kuch", "kch", "na", "nahi", "nhi", "jo", "to", "tou", "tw",
+}
+
+
+_ROMAN_URDU_MARKERS = {
+    "kya", "hai", "hain", "ka", "ki", "ke", "mein", "kab", "kahan", "kaise", "kese", "kitni", "kitna", "kitne",
+    "batao", "bataen", "mujhe", "chahiye", "kaun", "kon", "kis", "kyun", "hota", "hoti", "milta", "milti",
+}
+
+
+def _english_retrieval_query(question):
+    """English-ish rendering of a Roman Urdu question for retrieval, or None
+    when it wouldn't differ from the question."""
+    words = re.findall(r"[A-Za-z0-9']+", question or "")
+    # Only for Roman Urdu: English questions share words like "is" / "to".
+    if not any(w.lower() in _ROMAN_URDU_MARKERS for w in words):
+        return None
+    out = []
+    for w in words:
+        lw = w.lower()
+        if lw in _ROMAN_URDU_FILLER:
+            continue
+        out.append(_ROMAN_URDU_TO_EN.get(lw, w))
+    query = " ".join(out).strip()
+    return query if query and query.lower() != (question or "").strip().lower() else None
+
+
+# A question about a specific intake ("Spring 2027") must not be answered from
+# pages about other years: chunks naming the asked term are lifted, chunks
+# that only name other terms are pushed down.
+_TERM_RE = re.compile(r"\b(spring|fall|summer|winter)[\s-]*(20\d\d)\b", re.I)
+_TERM_MATCH_BONUS = 0.15
+_OTHER_TERM_PENALTY = 0.05
+
+
+def _term_adjust(question, chunk):
+    asked = {(t.lower(), y) for t, y in _TERM_RE.findall(question or "")}
+    if not asked:
+        return 0.0
+    found = {(t.lower(), y) for t, y in _TERM_RE.findall(chunk or "")}
+    if found & asked:
+        return _TERM_MATCH_BONUS
+    if found:
+        return -_OTHER_TERM_PENALTY
+    return 0.0
+
+
+def _merge_search_results(result_sets, top_k, question=None):
     """Merge several (chunks, sources, scores, ids) tuples into one ranked list.
 
     Dedup key is the Chroma chunk id (same convention as `database.search`;
@@ -830,6 +899,7 @@ def _merge_search_results(result_sets, top_k):
     for chunks, sources, scores, ids in result_sets:
         for c, m, s, cid in zip(chunks, sources, scores, ids):
             key = cid or c
+            s = s + _term_adjust(question, c)
             existing = merged.get(key)
             if existing is None or s > existing["score"]:
                 merged[key] = {"text": c, "meta": m, "score": s}
@@ -854,16 +924,22 @@ def _retrieve(question, history, collection):
     retrieval_query = _build_retrieval_query(question, history)
     if retrieval_query != question:
         queries.append(retrieval_query)
+    english = _english_retrieval_query(question)
+    if english and english not in queries:
+        queries.append(english)
+    # A term in the question ("Spring 2027") re-ranks candidates, so fetch a
+    # wider pool for it to choose from.
+    pool = config.TOP_K_RESULTS * (3 if _TERM_RE.search(question or "") else 1)
     result_sets = [
         database.search(
             question=q,
             collection=collection,
             model=get_embedding_model(),
-            top_k=config.TOP_K_RESULTS,
+            top_k=pool,
         )
         for q in queries
     ]
-    return _merge_search_results(result_sets, config.TOP_K_RESULTS)
+    return _merge_search_results(result_sets, config.TOP_K_RESULTS, question=question)
 
 
 def _normalize_for_match(text):
