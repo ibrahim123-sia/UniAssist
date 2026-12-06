@@ -306,6 +306,8 @@ LISTING_LLM_MAX_TOKENS = 3000
 CAREER_ASSIST_MAX_TOKENS = int(os.getenv("CAREER_ASSIST_MAX_TOKENS", "1800"))
 # Career Assistant turns (JSON reply + suggested actions).
 CAREER_AGENT_MAX_TOKENS = int(os.getenv("CAREER_AGENT_MAX_TOKENS", "1400"))
+# Staff inbox: AI reply draft for a student issue.
+STAFF_DRAFT_MAX_TOKENS = int(os.getenv("STAFF_DRAFT_MAX_TOKENS", "900"))
 LISTING_JOB_WORKERS = 4              # background /listings/extract-jobs running at once
 LISTING_JOB_TTL = 15 * 60            # seconds a finished extract job stays pollable
 LISTING_JOB_MAX = 200                # extract jobs kept in memory (oldest finished dropped first)

@@ -9,6 +9,7 @@ import {
   TrendingUp,
   Building2,
   ArrowRight,
+  BellRing,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -114,6 +115,59 @@ const StaffDashboard = () => {
             hint="time to first staff reply"
             accent="bg-primary-50 text-primary dark:bg-nav-active-bg dark:text-nav-active-text"
           />
+        </section>
+
+        <section className="border p-4 bg-surface border-border rounded-card shadow-card">
+          <div className="flex items-center justify-between gap-3 flex-wrap mb-3">
+            <h3 className="text-sm font-bold text-heading inline-flex items-center gap-2">
+              <BellRing className="w-4 h-4 text-warning" /> Needs your attention
+            </h3>
+            <div className="flex gap-2 flex-wrap text-xs">
+              {[
+                ["waiting", "Waiting for a reply"],
+                ["unassigned", "Unassigned"],
+                ["overdue", "Overdue"],
+                ["mine", "Assigned to me"],
+              ].map(([key, label]) => (
+                <Link
+                  key={key}
+                  to={`/staff/issues?view=${key}`}
+                  className="px-2.5 py-1 rounded-full border border-border-strong text-label hover:bg-nav-hover focus-ring"
+                >
+                  {label} <b className="text-heading">{s.attentionCounts?.[key] ?? 0}</b>
+                </Link>
+              ))}
+            </div>
+          </div>
+          <ul className="divide-y divide-border">
+            {(s.attention || []).map((iss) => (
+              <li key={iss._id} className="py-2.5 first:pt-0 last:pb-0">
+                <Link to={`/staff/issues/${iss._id}`} className="flex items-center justify-between gap-3 rounded-control focus-ring">
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-semibold truncate text-heading">{iss.title}</p>
+                    <p className="text-xs text-muted">
+                      {iss.studentName} · {iss.category}
+                      {iss.waitingSince && <> · waiting {moment(iss.waitingSince).fromNow(true)}</>}
+                    </p>
+                  </div>
+                  <div className="flex gap-1.5 shrink-0">
+                    {iss.reasons.includes("overdue") && (
+                      <span className="text-xs px-2 py-0.5 rounded-full font-bold bg-danger-bg text-danger">Overdue</span>
+                    )}
+                    {iss.reasons.includes("unassigned") && (
+                      <span className="text-xs px-2 py-0.5 rounded-full font-bold bg-surface-muted text-muted">Unassigned</span>
+                    )}
+                    {iss.mine && (
+                      <span className="text-xs px-2 py-0.5 rounded-full font-bold bg-info-bg text-info">Yours</span>
+                    )}
+                  </div>
+                </Link>
+              </li>
+            ))}
+            {deptStats && !(s.attention || []).length && (
+              <li className="py-2 text-sm text-muted">All caught up: every open issue has a reply and an owner.</li>
+            )}
+          </ul>
         </section>
 
         <section className="grid grid-cols-1 lg:grid-cols-3 gap-4">

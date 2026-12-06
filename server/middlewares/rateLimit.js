@@ -174,6 +174,15 @@ export const opportunitySubmitLimiter = rateLimit({
 });
 
 // Career Assistant turns — each is an LLM call.
+export const staffDraftLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 40,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  keyGenerator: byUser,
+  message: tooMany("You've asked for a lot of drafts. Please try again in a while."),
+});
+
 export const careerAgentLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
   limit: 60,

@@ -2,7 +2,7 @@ import express from "express";
 import { protect } from "../middlewares/auth.js";
 import { requireRole } from "../middlewares/requireRole.js";
 import { issueUpload, handleUploadError } from "../middlewares/upload.js";
-import { complaintFromChatLimiter } from "../middlewares/rateLimit.js";
+import { complaintFromChatLimiter, staffDraftLimiter } from "../middlewares/rateLimit.js";
 import {
   createIssue,
   getMyIssues,
@@ -18,6 +18,7 @@ import {
   getDepartmentSuggestion,
   createIssueFromChat,
   submitIssueFeedback,
+  draftDeptReply,
 } from "../controllers/issueController.js";
 
 const router = express.Router();
@@ -29,6 +30,7 @@ router.get("/department/:id", protect, requireRole("staff"), getDeptIssueById);
 router.patch("/department/:id/status", protect, requireRole("staff"), updateIssueStatus);
 router.patch("/department/:id/assign", protect, requireRole("staff"), assignIssue);
 router.post("/department/:id/sfo-reply", protect, requireRole("staff"), addStaffReply);
+router.post("/department/:id/draft-reply", protect, requireRole("staff"), staffDraftLimiter, draftDeptReply);
 
 // "Register a complaint" from the student chat. Must stay above /:id.
 router.get("/department-suggestion", protect, requireRole("student"), getDepartmentSuggestion);

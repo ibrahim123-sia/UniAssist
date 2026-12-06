@@ -84,6 +84,7 @@ import kb_ingest      # Admin URL ingestion jobs + admin Q&A chunks
 import kb_snapshot    # ChromaDB snapshot in Cloudflare R2 (ephemeral container disk)
 import listing_extract  # Job/scholarship/event field extraction from a link
 import career         # Profile-to-listing similarity + apply-help drafts for students
+import staff          # Reply drafts for the staff inbox
 import question_cluster  # Grouping of similar unanswered questions
 import system_health  # Provider / KB checks for the admin health page
 import transcribe as transcribe_module  # Whisper model state (for /health/details); `transcribe` is the endpoint below
@@ -837,6 +838,20 @@ def career_agent(body: AgentBody):
     except Exception as exc:  # LLM busy / provider errors
         print(f"  /career/agent failed: {type(exc).__name__}: {exc}")
         raise HTTPException(status_code=503, detail="The assistant is busy right now. Please try again in a minute.") from exc
+
+
+class StaffDraftBody(BaseModel):
+    issue: dict
+    staff: dict = {}
+
+
+@app.post("/staff/draft-reply", dependencies=[Depends(require_internal_secret)])
+def staff_draft_reply(body: StaffDraftBody):
+    try:
+        return staff.draft_reply(body.issue, body.staff)
+    except Exception as exc:  # LLM busy / provider errors
+        print(f"  /staff/draft-reply failed: {type(exc).__name__}: {exc}")
+        raise HTTPException(status_code=503, detail="The AI is busy right now. Please try again in a minute.") from exc
 
 
 @app.post("/career/assist", dependencies=[Depends(require_internal_secret)])

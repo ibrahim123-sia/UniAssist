@@ -7,6 +7,7 @@ import { notify } from "../services/notify.js";
 import { suggestDepartment, forgetDepartmentTitles } from "../services/departmentSuggestion.js";
 import { withKeyLock } from "../utils/keyedLock.js";
 import { deleteUpload } from "../services/fileStore.js";
+import { staffDraftReply } from "../services/pythonClient.js";
 
 const cleanupFiles = (files) => {
   if (!files) return;
@@ -395,7 +396,7 @@ export const getDeptStats = async (req, res) => {
     sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
     sevenDaysAgo.setHours(0, 0, 0, 0);
 
-    const [byStatus, resolvedThisWeek, repliesGiven, responseStats, last7d, recent] = await Promise.all([
+    const [byStatus, resolvedThisWeek, repliesGiven, responseStats, last7d, recent, openIssues] = await Promise.all([
       Issue.aggregate([
         { $match: { department: deptId } },
         { $group: { _id: "$status", count: { $sum: 1 } } },
@@ -453,7 +454,38 @@ export const getDeptStats = async (req, res) => {
         .sort({ updatedAt: -1 })
         .limit(5)
         .select("title status studentName updatedAt category"),
+      Issue.find({ department: deptId, status: { $in: ["Pending", "In Progress"] } })
+        .sort({ createdAt: 1 })
+        .limit(200)
+        .select("title status studentName createdAt updatedAt category escalated assignedTo replies.authorRole replies.createdAt")
+        .lean(),
     ]);
+
+    // Open issues that need someone: overdue (past the SLA), nobody assigned,
+    // or the student spoke last and is waiting for staff. Oldest first.
+    const me = req.user._id.toString();
+    const attention = [];
+    const counts = { overdue: 0, unassigned: 0, waiting: 0, mine: 0 };
+    for (const iss of openIssues) {
+      const last = iss.replies?.[iss.replies.length - 1];
+      const waiting = !last || last.authorRole === "student";
+      const reasons = [];
+      if (iss.escalated) { counts.overdue++; reasons.push("overdue"); }
+      if (!iss.assignedTo) { counts.unassigned++; reasons.push("unassigned"); }
+      if (waiting) { counts.waiting++; reasons.push("waiting"); }
+      if (iss.assignedTo?.toString() === me) counts.mine++;
+      if (reasons.length) {
+        attention.push({
+          _id: iss._id, title: iss.title, status: iss.status, studentName: iss.studentName,
+          category: iss.category, createdAt: iss.createdAt,
+          waitingSince: waiting ? (last?.createdAt || iss.createdAt) : null,
+          mine: iss.assignedTo?.toString() === me, reasons,
+        });
+      }
+    }
+    // Overdue first, then the longest wait.
+    attention.sort((a, b) => (b.reasons.includes("overdue") - a.reasons.includes("overdue"))
+      || new Date(a.waitingSince || a.createdAt) - new Date(b.waitingSince || b.createdAt));
 
     const statusMap = byStatus.reduce((acc, s) => ({ ...acc, [s._id]: s.count }), {});
     const total = Object.values(statusMap).reduce((a, b) => a + b, 0);
@@ -486,6 +518,8 @@ export const getDeptStats = async (req, res) => {
           : null,
         last7d: series,
         recent,
+        attention: attention.slice(0, 6),
+        attentionCounts: counts,
       },
     });
   } catch (error) {
@@ -595,6 +629,39 @@ export const getDeptIssueById = async (req, res) => {
   } catch (error) {
     console.error("getDeptIssueById error:", error);
     res.status(500).json({ success: false, message: "Failed to fetch issue" });
+  }
+};
+
+// ---------------------------------------------------------------------------
+// POST /api/issue/department/:id/draft-reply
+//   AI reply draft from the knowledge base. Only returned to the staff member
+//   to edit; nothing is posted.
+// ---------------------------------------------------------------------------
+
+export const draftDeptReply = async (req, res) => {
+  if (!req.user.department) return res.status(400).json(NO_DEPT);
+  try {
+    const issue = await findIssueById(req.params.id)?.populate({ path: "department", select: "code name" });
+    if (!issue) return res.status(404).json({ success: false, message: "Issue not found" });
+    if (!sameDept(issue, req.user)) {
+      return res.status(403).json({ success: false, message: "Issue belongs to another department" });
+    }
+    const draft = await staffDraftReply({
+      issue: {
+        title: issue.title,
+        description: issue.description,
+        category: issue.category,
+        studentName: issue.studentName,
+        status: issue.status,
+        replies: (issue.replies || []).map((r) => ({ role: r.authorRole, message: r.message })),
+      },
+      staff: { name: req.user.name, title: req.user.staffTitle, department: issue.department?.name },
+    });
+    res.json({ success: true, ...draft });
+  } catch (error) {
+    if (error?.status) return res.status(error.status).json({ success: false, message: error.message });
+    console.error("draftDeptReply error:", error);
+    res.status(500).json({ success: false, message: "Couldn't draft a reply" });
   }
 };
 

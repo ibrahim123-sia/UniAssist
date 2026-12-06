@@ -1031,6 +1031,10 @@ def _phone_digits(text):
     return digits if len(digits) >= 9 else None
 
 
+# Non-breaking/unicode hyphens and spaces → ASCII before matching numbers.
+_PLAIN_PUNCT = {**{c: "-" for c in range(0x2010, 0x2016)}, 0x2212: "-", 0x00A0: " ", 0x202F: " ", 0x2007: " "}
+
+
 def _drop_unverified_contacts(answer, chunks, history):
     """Remove sentences giving an email or phone number found in neither the
     retrieved chunks nor the chat history.
@@ -1040,7 +1044,10 @@ def _drop_unverified_contacts(answer, chunks, history):
     jinnah.edu address and 111-87-87-87). A student calling a made-up number
     is worse than no number, so this check is done in code.
     """
-    known = "\n".join(list(chunks) + [m.get("content", "") for m in _sanitize_history(history)])
+    # Models often write numbers with non-breaking hyphens ("021‑111‑2222"),
+    # which the phone pattern would not see.
+    answer = (answer or "").translate(_PLAIN_PUNCT)
+    known = "\n".join(list(chunks) + [m.get("content", "") for m in _sanitize_history(history)]).translate(_PLAIN_PUNCT)
     known_lower = known.lower()
     # Last 9 digits: "+92 21 111-87-87-87" and "021-111-878787" are one number.
     known_phones = {d[-9:] for d in filter(None, map(_phone_digits, _ANSWER_PHONE_RE.findall(known)))}

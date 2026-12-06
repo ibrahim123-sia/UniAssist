@@ -12,9 +12,11 @@ import {
   UserPlus,
   AlertTriangle,
   Download,
+  Sparkles,
 } from "lucide-react";
 import moment from "moment";
 import toast from "react-hot-toast";
+import axios from "../../utils/axios";
 import {
   fetchDeptIssueById,
   addStaffReply,
@@ -199,6 +201,10 @@ const StaffIssueDetail = () => {
   const [pendingStatus, setPendingStatus] = useState(null); // null = no status change in this submission
   const [rejectReason, setRejectReason] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  // AI draft: filled into the composer for the staff member to edit.
+  const [drafting, setDrafting] = useState(false);
+  const [draftNote, setDraftNote] = useState(null);
+  const token = useSelector((s) => s.auth.token);
 
   // Assignment state
   const [assignBusy, setAssignBusy] = useState(false);
@@ -313,6 +319,7 @@ const StaffIssueDetail = () => {
     }
     if (result.success) {
       setReply("");
+      setDraftNote(null);
       setPendingStatus(null);
       setRejectReason("");
       toast.success(
@@ -536,14 +543,47 @@ const StaffIssueDetail = () => {
           onSubmit={handleSubmit}
           className="p-4 border space-y-3 bg-surface border-border rounded-card shadow-card"
         >
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <span className="text-xs font-semibold uppercase text-muted">Your reply</span>
+            <button
+              type="button"
+              disabled={drafting}
+              onClick={async () => {
+                if (reply.trim() && !window.confirm("Replace what you've written with an AI draft?")) return;
+                setDrafting(true);
+                try {
+                  const { data } = await axios.post(
+                    `/api/issue/department/${issue._id}/draft-reply`, {}, { headers: { Authorization: token }, timeout: 90000 },
+                  );
+                  setReply(data.text.slice(0, MAX_REPLY_CHARS));
+                  setDraftNote(data.usedKnowledgeBase
+                    ? "AI draft from the university knowledge base. Check it, fill any [brackets], then send."
+                    : "AI draft (nothing relevant in the knowledge base). Check the facts and fill any [brackets] before sending.");
+                } catch (err) {
+                  toast.error(err.response?.data?.message || "Couldn't draft a reply right now");
+                } finally {
+                  setDrafting(false);
+                }
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border border-primary text-primary dark:text-link dark:border-link hover:bg-nav-hover disabled:opacity-60 focus-ring transition-colors"
+            >
+              <Sparkles className={`w-3.5 h-3.5 ${drafting ? "animate-pulse" : ""}`} />
+              {drafting ? "Drafting…" : "Draft with AI"}
+            </button>
+          </div>
           <textarea
             value={reply}
             onChange={(e) => setReply(e.target.value)}
             maxLength={MAX_REPLY_CHARS}
-            rows={3}
+            rows={reply.length > 200 ? 8 : 3}
             placeholder="Reply to the student…"
             className="w-full px-3 py-2 border text-sm resize-y bg-input-bg rounded-control border-input-border text-text placeholder:text-placeholder focus:border-primary focus:outline-none focus:shadow-[var(--focus-ring)]"
           />
+          {draftNote && reply && (
+            <p className="text-xs text-muted -mt-1 inline-flex items-center gap-1">
+              <Sparkles className="w-3 h-3" /> {draftNote}
+            </p>
+          )}
 
           <div>
             <div className="text-xs font-semibold uppercase mb-2 text-muted">

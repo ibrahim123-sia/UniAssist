@@ -415,6 +415,21 @@ export async function moderationCheck(text) {
 }
 
 // Career Assistant turn → { reply, actions }; 503 when the LLM is busy.
+// Staff inbox: AI reply draft for an issue → { text, usedKnowledgeBase, language }.
+export async function staffDraftReply(body) {
+  const response = await postInternal("/staff/draft-reply", body, ASSIST_TIMEOUT_MS);
+  if (!response.ok) {
+    const detail = await readDetail(response);
+    if (response.status === 422) throw new PythonServiceError(400, "Invalid request");
+    throw new PythonServiceError(503, detail || "The AI is busy right now. Please try again in a minute.");
+  }
+  const data = await response.json().catch(() => null);
+  if (!data || typeof data.text !== "string" || !data.text.trim()) {
+    throw new PythonServiceError(502, "The AI returned an empty draft. Please try again.");
+  }
+  return data;
+}
+
 export async function careerAgent(body) {
   const response = await postInternal("/career/agent", body, ASSIST_TIMEOUT_MS);
   if (!response.ok) {
