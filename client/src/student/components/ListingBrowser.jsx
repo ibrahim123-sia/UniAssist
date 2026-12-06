@@ -18,8 +18,9 @@ import {
   CalendarPlus,
   Sparkles,
   Target,
+  Mic,
 } from "lucide-react";
-import { fetchListings, listingSavedChanged } from "../../redux/slices/listingSlice";
+import { fetchListings, listingSavedChanged, listingPatched } from "../../redux/slices/listingSlice";
 import AdminModal from "../../administrator/components/AdminModal";
 import { useDebouncedSearch } from "../../administrator/utils/useDebouncedSearch";
 import {
@@ -39,6 +40,9 @@ import MatchDetails from "./listing/MatchDetails";
 import AssistPanel from "./listing/AssistPanel";
 import MsPlanPanel from "./listing/MsPlanPanel";
 import LiveJobs from "./listing/LiveJobs";
+import TrackPanel from "./listing/TrackPanel";
+import AssistantDrawer from "./listing/AssistantDrawer";
+import { applicationLabel } from "../../utils/applications";
 
 const PAGE_SIZE = 20;
 
@@ -254,6 +258,8 @@ const ListingBrowser = ({ kind }) => {
   const [byMatch, setByMatch] = useState(isStudent);
   const [savedOnly, setSavedOnly] = useState(false);
   const [selected, setSelected] = useState(null);
+  // Career Assistant drawer: { open, focus: { listingId, title, mode, prompt } }
+  const [assistant, setAssistant] = useState({ open: false, focus: null });
   // Scholarships: "MS abroad" or "For your BS" (never mixed). Final-year
   // students and those planning a Master's start on MS abroad.
   const [schType, setSchType] = useState(kind === "scholarship" && !isStudent ? "ms_abroad" : null);
@@ -304,6 +310,35 @@ const ListingBrowser = ({ kind }) => {
   }, [openId, token]);
 
   const openListing = (id) => setSearchParams({ id });
+
+  // ?assistant=interview|prepare (reminder links) opens the assistant on the
+  // listing once it has loaded.
+  const assistantParam = searchParams.get("assistant");
+  useEffect(() => {
+    if (!assistantParam || !selected || selected._id !== openId) return;
+    const mode = assistantParam === "interview" ? "interview" : "prepare";
+    // Also clears ?id=…&assistant=… so it doesn't open again.
+    startAssistant(selected, mode);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [assistantParam, selected, openId]);
+
+  const startAssistant = (listing, mode) => {
+    const prompts = {
+      interview: "Start the mock interview",
+      prepare: listing.kind === "event" ? "How should I prepare for this event?" : "Make me a plan to get ready for this",
+    };
+    setSelected(null);
+    if (searchParams.get("id")) setSearchParams({}, { replace: true });
+    setAssistant({
+      open: true,
+      focus: { listingId: listing._id, title: listing.title, mode, prompt: prompts[mode], at: Date.now() },
+    });
+  };
+
+  const patchListing = (id, patch) => {
+    dispatch(listingPatched({ id, patch }));
+    setSelected((s) => (s && s._id === id ? { ...s, ...patch } : s));
+  };
   const closeListing = () => {
     setSelected(null);
     if (searchParams.get("id")) setSearchParams({}, { replace: true });
@@ -577,6 +612,11 @@ const ListingBrowser = ({ kind }) => {
                         {l.title}
                       </h3>
                       <div className="flex items-center gap-1 shrink-0">
+                        {l.application && (
+                          <span className="px-2 py-0.5 rounded-full border text-xs font-semibold whitespace-nowrap bg-info-bg text-info border-info-border">
+                            {applicationLabel(l.application.status)}
+                          </span>
+                        )}
                         <DeadlineChip deadline={l.deadline} />
                         {isStudent && <SaveButton listing={l} onToggle={toggleSaved} />}
                       </div>
@@ -656,6 +696,30 @@ const ListingBrowser = ({ kind }) => {
         {isStudent && kind === "job" && <LiveJobs initialQuery={search} />}
       </div>
 
+      {isStudent && (
+        <>
+          <button
+            type="button"
+            onClick={() => setAssistant((a) => ({ open: true, focus: a.focus }))}
+            className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 px-4 py-3 rounded-full shadow-panel bg-primary text-on-primary font-bold text-sm hover:bg-primary-hover focus-ring"
+          >
+            <Sparkles className="w-4 h-4" /> Career Assistant
+          </button>
+          <AssistantDrawer
+            kind={kind}
+            scholarshipType={kind === "scholarship" ? schType : undefined}
+            open={assistant.open}
+            focus={assistant.focus}
+            onClose={() => setAssistant((a) => ({ ...a, open: false }))}
+            onOpenListing={(id) => {
+              setAssistant((a) => ({ ...a, open: false }));
+              openListing(id);
+            }}
+            onListingChanged={patchListing}
+          />
+        </>
+      )}
+
       <AdminModal
         open={!!selected}
         onClose={closeListing}
@@ -721,6 +785,15 @@ const ListingBrowser = ({ kind }) => {
               </p>
             )}
             {isStudent && selected.match && <MatchDetails listing={selected} />}
+            {isStudent && (
+              <button
+                type="button"
+                onClick={() => startAssistant(selected, "prepare")}
+                className="px-3 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1 bg-surface border border-border-strong text-label hover:bg-nav-hover focus-ring"
+              >
+                <Sparkles className="w-3.5 h-3.5" /> How should I prepare? (Career Assistant)
+              </button>
+            )}
             <Section title="About this event" text={selected.description} />
           </div>
         )}
@@ -757,6 +830,28 @@ const ListingBrowser = ({ kind }) => {
               </div>
             )}
             {isStudent && <MatchDetails listing={selected} />}
+            {isStudent && (
+              <div className="flex flex-wrap items-center gap-2 p-3 rounded-control border border-accent-soft bg-accent-soft/40">
+                <span className="text-sm font-bold text-heading inline-flex items-center gap-1.5 mr-auto">
+                  <Sparkles className="w-4 h-4 text-accent-strong" /> Get ready with the Career Assistant
+                </span>
+                <button
+                  type="button"
+                  onClick={() => startAssistant(selected, "prepare")}
+                  className="px-3 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1 bg-surface border border-border-strong text-label hover:bg-nav-hover focus-ring"
+                >
+                  <Target className="w-3.5 h-3.5" /> Prepare me
+                </button>
+                <button
+                  type="button"
+                  onClick={() => startAssistant(selected, "interview")}
+                  className="px-3 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1 bg-surface border border-border-strong text-label hover:bg-nav-hover focus-ring"
+                >
+                  <Mic className="w-3.5 h-3.5" /> Mock interview
+                </button>
+              </div>
+            )}
+            {isStudent && <TrackPanel listing={selected} onChange={(application) => patchListing(selected._id, { application })} />}
             {isStudent && <AssistPanel listing={selected} />}
             <Section title="Description" text={selected.description} />
             <Section title="Requirements" text={selected.requirements} />

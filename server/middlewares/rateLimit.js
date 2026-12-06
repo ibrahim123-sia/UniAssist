@@ -172,3 +172,13 @@ export const opportunitySubmitLimiter = rateLimit({
   keyGenerator: (req) => ipKeyGenerator(req.ip),
   message: tooMany("Too many submissions from this network. Please try again later."),
 });
+
+// Career Assistant turns — each is an LLM call.
+export const careerAgentLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 60,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  keyGenerator: byUser,
+  message: tooMany("You've sent the assistant a lot of messages. Please take a short break and try again."),
+});

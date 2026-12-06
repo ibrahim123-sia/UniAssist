@@ -821,6 +821,24 @@ class AssistBody(BaseModel):
     listing: dict = Field(default_factory=dict)
 
 
+class AgentBody(BaseModel):
+    mode: Literal["chat", "prepare", "interview", "review"] = "chat"
+    language: Literal["english", "roman_urdu"] = "english"
+    profile: dict = Field(default_factory=dict)
+    listings: List[dict] = Field(default_factory=list, max_length=12)
+    selected: Optional[dict] = None
+    messages: List[dict] = Field(default_factory=list, max_length=30)
+
+
+@app.post("/career/agent", dependencies=[Depends(require_internal_secret)])
+def career_agent(body: AgentBody):
+    try:
+        return career.agent(body.mode, body.language, body.profile, body.listings, body.selected, body.messages)
+    except Exception as exc:  # LLM busy / provider errors
+        print(f"  /career/agent failed: {type(exc).__name__}: {exc}")
+        raise HTTPException(status_code=503, detail="The assistant is busy right now. Please try again in a minute.") from exc
+
+
 @app.post("/career/assist", dependencies=[Depends(require_internal_secret)])
 def career_assist(body: AssistBody):
     try:

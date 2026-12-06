@@ -58,6 +58,14 @@ const listingSlice = createSlice({
   },
   reducers: {
     // Saving/unsaving from a card updates every feed holding that listing.
+    // Any other per-student change (e.g. application status) from a card,
+    // the detail view or the Career Assistant.
+    listingPatched: (state, action) => {
+      const { id, patch } = action.payload;
+      for (const feed of Object.values(state)) {
+        for (const item of feed.items) if (item._id === id) Object.assign(item, patch);
+      }
+    },
     listingSavedChanged: (state, action) => {
       const { id, saved } = action.payload;
       for (const feed of Object.values(state)) {
@@ -99,5 +107,5 @@ const listingSlice = createSlice({
   },
 });
 
-export const { listingSavedChanged } = listingSlice.actions;
+export const { listingSavedChanged, listingPatched } = listingSlice.actions;
 export default listingSlice.reducer;

@@ -16,6 +16,7 @@ import CreateIssue from "./student/pages/CreateIssue";
 import IssueDetail from "./student/pages/IssueDetail";
 import Scholarship from "./student/pages/Scholarship";
 import CareerProfile from "./student/pages/CareerProfile";
+import MyApplications from "./student/pages/MyApplications";
 import PostOpportunity from "./guest/PostOpportunity";
 import MyQuestions from "./student/pages/MyQuestions";
 import Profile from "./profile/Profile";
@@ -146,6 +147,11 @@ const App = () => {
           <Route path="career-profile" element={
             <ProtectedRoute roles={["student"]}>
               <CareerProfile />
+            </ProtectedRoute>
+          } />
+          <Route path="applications" element={
+            <ProtectedRoute roles={["student"]}>
+              <MyApplications />
             </ProtectedRoute>
           } />
           <Route path="questions" element={

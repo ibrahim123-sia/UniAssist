@@ -98,7 +98,20 @@ export const recommendedListings = async (req, res) => {
     const scored = (await personalize(req.user, candidates))
       .filter((l) => (l.match?.score ?? 0) >= 40 && (l.scholarshipType !== "ms_abroad" || thinkingOfMs(req.user)))
       .sort((a, b) => b.match.score - a.match.score);
-    res.json({ success: true, needsProfile: false, completeness, listings: scored.slice(0, limit) });
+    // With all kinds asked for, take the best of each kind in turn so one
+    // kind (often scholarships) can't fill every slot.
+    let picked = scored.slice(0, limit);
+    if (kinds.length > 1) {
+      const byKind = Object.fromEntries(kinds.map((k) => [k, scored.filter((l) => l.kind === k)]));
+      picked = [];
+      for (let round = 0; picked.length < limit && round < limit; round++) {
+        for (const k of kinds) {
+          if (picked.length < limit && byKind[k][round]) picked.push(byKind[k][round]);
+        }
+      }
+      picked.sort((a, b) => b.match.score - a.match.score);
+    }
+    res.json({ success: true, needsProfile: false, completeness, listings: picked });
   } catch (error) {
     console.error("recommendedListings error:", error);
     res.status(500).json({ success: false, message: "Failed to load recommendations" });

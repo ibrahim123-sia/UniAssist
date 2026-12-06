@@ -95,9 +95,49 @@ export function scholarshipGroupOf(l) {
   return "other";
 }
 
+// ------------------------------------------------------------ event topics
+
+// What an event is about, in the words students use for their interests.
+export const TOPICS = [
+  ["AI", /\b(ai|a\.i\.|artificial intelligence|machine learning|deep learning|llms?|generative|gen ?ai|chatgpt|neural)\b/i],
+  ["Web development", /\b(web|mern|react|frontend|front-end|full[- ]?stack|javascript|node\.?js)\b/i],
+  ["Mobile apps", /\b(mobile|android|ios|flutter|react native|app development)\b/i],
+  ["Data science", /\b(data science|data analy\w*|analytics|big data|datathon|visuali[sz]ation)\b/i],
+  ["Cybersecurity", /\b(cyber|security|hacking|ctf|capture the flag)\b/i],
+  ["Cloud", /\b(cloud|aws|azure|gcp|devops|kubernetes)\b/i],
+  ["Entrepreneurship", /\b(startup|start-up|entrepreneur\w*|pitch|incubat\w*|founder|venture)\b/i],
+  ["Career", /\b(career|job fair|jobs?|recruit\w*|internships?|cv|resume|interview|placement|employer)\b/i],
+  ["Higher studies", /\b(higher stud\w*|scholarships?|masters?|abroad|ms|phd|gre|ielts|study in)\b/i],
+  ["Research", /\b(research|thesis|publication|conference|fyp|final year project|symposium)\b/i],
+  ["Business", /\b(business|case competition|finance|marketing|fintech|management|bba)\b/i],
+  ["Game development", /\b(game|gaming|unity|unreal)\b/i],
+  ["Competitions", /\b(hackathon|competition|contest|olympiad|challenge)\b/i],
+  ["Design", /\b(design|ui|ux|figma|graphic)\b/i],
+];
+
+export function topicsIn(text) {
+  const s = String(text || "");
+  return TOPICS.filter(([, re]) => re.test(s)).map(([name]) => name);
+}
+
 // Fill what the admin left empty. Mutates and returns the listing-like
 // object (also used on the mongoose document in the model's hook).
 export function deriveListingCriteria(listing) {
+  if (listing.kind === "event") {
+    // Events: topics (AI, Career…) plus any skills named; the admin can edit
+    // them as "Topics".
+    if (!listing.skills || listing.skills.length === 0) {
+      const text = [listing.title, listing.organization, listing.description].filter(Boolean).join("\n");
+      const topics = topicsIn(text);
+      // A named skill already covered by a topic ("Artificial Intelligence"
+      // under "AI") isn't repeated.
+      const skills = extractSkills(text, { max: 4 }).filter((sk) => !topicsIn(sk).some((t) => topics.includes(t)));
+      listing.skills = [...new Set([...topics, ...skills])].slice(0, 8);
+    } else {
+      listing.skills = normalizeSkillList(listing.skills);
+    }
+    return listing;
+  }
   if (!listing.skills || listing.skills.length === 0) {
     // The requirements say what the role needs; a description often starts
     // with the company's own pitch ("we build AI for sales teams"), so it's
@@ -315,11 +355,15 @@ function seniorityPenalty(profile, listing) {
   const title = String(listing.title || "");
   const years = parseMinWorkYears(listingText(listing));
   const have = profile.workExperienceYears ?? 0;
-  if (/\b(senior|sr\.?|lead|principal|staff|head|manager|director|architect)\b/i.test(title) && have < 3) {
-    return { factor: 0.75, miss: "A senior role: usually needs a few years of experience" };
+  if (/\b(senior|sr\.?|lead|principal|staff|head|manager|director|architect|experienced|mid[- ]level)\b/i.test(title) && have < 3) {
+    return { factor: 0.65, miss: "A senior role: usually needs a few years of experience" };
   }
   if (years != null && years > have + 1) {
-    return { factor: 0.85, miss: `Asks for ${years}+ years of experience` };
+    return { factor: years >= 3 ? 0.65 : 0.8, miss: `Asks for ${years}+ years of experience` };
+  }
+  // "Engineer II / III": a second or third level role, not an entry one.
+  if (/\b(ii|iii|iv)\b/i.test(title) && have < 2) {
+    return { factor: 0.8, miss: "A level II+ role: some experience usually expected" };
   }
   return { factor: 1, miss: null };
 }
@@ -422,12 +466,28 @@ export function matchListing(user, listing, similarity = null) {
   }
 
   if (listing.kind === "event") {
-    const interests = normalizeSkillList([...(profile.interests || []), ...profileSkills(profile)]).map(skillKey);
-    const eventSkills = (listing.skills || []).map(skillKey);
-    const shared = (listing.skills || []).filter((s) => interests.includes(skillKey(s)));
-    const overlap = eventSkills.length ? clamp01(shared.length / Math.min(eventSkills.length, 3)) : null;
-    const score = Math.round(weighted([{ score: overlap, weight: 50 }, { score: sim, weight: 50 }]) * 100);
-    const reasons = shared.length ? [`About ${shared.slice(0, 3).join(", ")}, which you're into`] : [];
+    // The student's interests and skills, in topic words ("Machine
+    // Learning" → AI) and as written.
+    const mine = new Set([
+      ...topicsIn([...(profile.interests || []), ...profileSkills(profile)].join(", ")),
+      ...normalizeSkillList([...(profile.interests || []), ...profileSkills(profile)]),
+      ...(profile.planningMsAbroad ? ["Higher studies"] : []),
+      ...((profile.semester ?? 0) >= 6 ? ["Career"] : []),
+      ...((profile.semester ?? 0) >= 7 ? ["Research"] : []), // FYP year
+    ].map((t) => t.toLowerCase()));
+    const eventTopics = listing.skills || [];
+    const shared = eventTopics.filter((t) => mine.has(String(t).toLowerCase()));
+    // One shared topic already makes an event relevant; more topics add a bit.
+    const overlap = !eventTopics.length ? null : shared.length ? clamp01(0.7 + (0.3 * shared.length) / eventTopics.length) : 0;
+    // Final-year students: careers and higher studies matter most.
+    const senior = (profile.semester ?? 0) >= 6 || profile.planningMsAbroad;
+    const stageFit = senior && eventTopics.some((t) => ["Career", "Higher studies", "Research"].includes(t)) ? 1 : null;
+    const score = Math.round(
+      weighted([{ score: overlap, weight: 50 }, { score: sim, weight: 30 }, { score: stageFit, weight: 20 }]) * 100
+    );
+    const reasons = [];
+    if (shared.length) reasons.push(`About ${shared.slice(0, 3).join(", ")}, which you're into`);
+    if (stageFit) reasons.push("Useful in your final year");
     if (!shared.length && sim !== null && sim >= 0.6) reasons.push("Close to your interests");
     return { score, label: scoreLabel(score), reasons, missing: [] };
   }

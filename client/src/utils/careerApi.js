@@ -84,3 +84,17 @@ export const downloadCalendar = async (token, listing) => {
 
 export const submitOpportunity = (body) =>
   run(() => axios.post("/api/public/opportunities", body), "Could not send it. Please try again.");
+
+// ---- application tracker
+export const listApplications = (token) =>
+  run(() => axios.get("/api/applications", auth(token)), "Failed to load your applications");
+
+export const saveApplication = (token, listingId, changes) =>
+  run(() => axios.put(`/api/applications/${listingId}`, changes, auth(token)), "Failed to update the application");
+
+export const removeApplication = (token, listingId) =>
+  run(() => axios.delete(`/api/applications/${listingId}`, auth(token)), "Failed to remove it");
+
+// ---- Career Assistant
+export const askAssistant = (token, body) =>
+  run(() => axios.post("/api/assistant", body, auth(token)), "The assistant couldn't answer right now");

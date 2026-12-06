@@ -3,6 +3,7 @@
 
 import { careerSimilarity } from "./pythonClient.js";
 import { matchListing, profileText, listingSimilarityText } from "./listingInsights.js";
+import Application from "../models/Application.js";
 
 // Anything to personalise with? A student who never filled the career
 // profile still gets their program-based fit, so only role matters.
@@ -36,9 +37,14 @@ export async function personalize(user, listings) {
     );
   }
   const profiled = hasCareerProfile(user);
+  const apps = await Application.find({ userId: user._id, listingId: { $in: plain.map((l) => l._id) } })
+    .select("listingId status interviewAt")
+    .lean();
+  const appBy = new Map(apps.map((a) => [String(a.listingId), { status: a.status, interviewAt: a.interviewAt }]));
   return plain.map((l) => ({
     ...l,
     saved: saved.has(String(l._id)),
+    application: appBy.get(String(l._id)) || null,
     match: profiled ? matchListing(user, l, similarities[String(l._id)] ?? null) : null,
   }));
 }

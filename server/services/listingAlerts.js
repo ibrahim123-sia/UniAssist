@@ -5,6 +5,7 @@
 //     score well against the student's career profile.
 
 import Listing from "../models/Listing.js";
+import Application from "../models/Application.js";
 import User from "../models/User.js";
 import { notify } from "./notify.js";
 import { personalize, hasCareerProfile } from "./personalize.js";
@@ -106,4 +107,48 @@ export async function runMatchAlerts(now = new Date()) {
     await User.updateOne({ _id: student._id }, { $set: { matchAlertsCheckedAt: now } });
   }
   return notified;
+}
+
+// Application tracker reminders: "follow up?" when followUpAt arrives, and
+// the day before an interview (with a nudge to practise). → number sent
+export async function runApplicationReminders(now = new Date()) {
+  let sent = 0;
+  const due = await Application.find({
+    $or: [
+      { followUpAt: { $ne: null, $lte: now }, status: "applied" },
+      { interviewAt: { $ne: null, $gt: now, $lte: new Date(now.getTime() + DAY_MS) }, status: { $in: ["applied", "interview"] } },
+    ],
+  }).limit(500);
+  for (const app of due) {
+    const user = await User.findById(app.userId).select("name email role isBlocked");
+    if (!user || user.isBlocked) continue;
+    const what = `"${app.snapshot?.title || "your application"}"${app.snapshot?.organization ? ` (${app.snapshot.organization})` : ""}`;
+    const page = app.snapshot?.kind === "scholarship" ? "/scholarships" : "/jobs";
+    if (app.interviewAt && app.interviewAt > now && app.interviewAt - now <= DAY_MS && String(app.remindedInterviewFor) !== String(app.interviewAt)) {
+      const message = `Interview tomorrow for ${what}. Practise with the Career Assistant's mock interview before you go.`;
+      await notify(user, {
+        type: "application_reminder",
+        message,
+        link: `${page}?id=${app.listingId}&assistant=interview`,
+        emailSubject: `Interview tomorrow: ${app.snapshot?.title || ""}`,
+        emailHeading: "Your interview is tomorrow",
+        emailBody: message,
+        sendEmail: emailsOn(),
+      });
+      app.remindedInterviewFor = app.interviewAt;
+      sent++;
+    }
+    if (app.status === "applied" && app.followUpAt && app.followUpAt <= now && String(app.remindedFollowUpFor) !== String(app.followUpAt)) {
+      await notify(user, {
+        type: "application_reminder",
+        message: `Heard back about ${what}? Update its status in My Applications, or send a short follow-up email.`,
+        link: "/applications",
+        sendEmail: false,
+      });
+      app.remindedFollowUpFor = app.followUpAt;
+      sent++;
+    }
+    await app.save();
+  }
+  return sent;
 }

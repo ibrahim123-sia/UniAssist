@@ -15,6 +15,8 @@ import listingRouter from "./routes/listingRoutes.js";
 import questionRouter from "./routes/questionRoutes.js";
 import careerRouter from "./routes/careerRoutes.js";
 import publicRouter from "./routes/publicRoutes.js";
+import applicationRouter from "./routes/applicationRoutes.js";
+import assistantRouter from "./routes/assistantRoutes.js";
 import { startSchedulers } from "./services/scheduler.js";
 import { backfillListingInsights } from "./services/listingBackfill.js";
 import { logEmailStatus } from "./services/mailer.js";
@@ -83,6 +85,8 @@ app.use("/api/listings", listingRouter);
 app.use("/api/question", questionRouter);
 app.use("/api/career", careerRouter);
 app.use("/api/public", publicRouter);
+app.use("/api/applications", applicationRouter);
+app.use("/api/assistant", assistantRouter);
 
 app.use((req, res) => {
   res.status(404).json({ success: false, message: "Not found" });

@@ -37,6 +37,7 @@ import {
   Pencil,
   Settings as SettingsIcon,
   Target,
+  ClipboardList,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import moment from "moment";
@@ -539,6 +540,11 @@ const Sidebar = ({ isMenuOpen, setIsMenuOpen }) => {
                 to="/events"
                 icon={<Calendar className="w-4 h-4" />}
                 label="Events"
+              />
+              <NavLink
+                to="/applications"
+                icon={<ClipboardList className="w-4 h-4" />}
+                label="My Applications"
               />
               <NavLink
                 to="/career-profile"

@@ -2,7 +2,7 @@ import Issue from "../models/Issue.js";
 import Department, { SLA_HOURS_MIN, SLA_HOURS_MAX } from "../models/Department.js";
 import User from "../models/User.js";
 import { notify } from "./notify.js";
-import { runDeadlineReminders, runMatchAlerts } from "./listingAlerts.js";
+import { runDeadlineReminders, runMatchAlerts, runApplicationReminders } from "./listingAlerts.js";
 import { syncAllSources } from "./listingSources.js";
 
 // Background jobs: SLA escalation for complaints nobody has responded to,
@@ -136,7 +136,7 @@ const safeListingAlerts = async () => {
   if (alertsRunning) return { reminders: 0, matches: 0 };
   alertsRunning = true;
   try {
-    const reminders = await runDeadlineReminders();
+    const reminders = (await runDeadlineReminders()) + (await runApplicationReminders());
     const matches = await runMatchAlerts();
     return { reminders, matches };
   } catch (error) {

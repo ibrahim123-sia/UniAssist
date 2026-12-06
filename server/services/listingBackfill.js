@@ -5,7 +5,11 @@ import Listing from "../models/Listing.js";
 // listings that have never had the `skills` field are touched.
 export async function backfillListingInsights() {
   const old = await Listing.find({
-    $or: [{ skills: { $exists: false } }, { kind: "scholarship", scholarshipType: { $in: [null] } }],
+    $or: [
+      { skills: { $exists: false } },
+      { kind: "scholarship", scholarshipType: { $in: [null] } },
+      { kind: "event", skills: { $size: 0 } },
+    ],
   }).limit(2000);
   let done = 0;
   for (const listing of old) {

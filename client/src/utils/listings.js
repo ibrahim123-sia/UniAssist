@@ -206,6 +206,7 @@ export const LISTING_FIELDS = {
     { key: "description", label: "Description", long: true, rows: 8, max: 5000 },
     { key: "applyUrl", label: "Registration link", type: "url" },
     { key: "posterUrl", label: "Poster", type: "poster", max: 2000 },
+    { key: "skills", label: "Topics", type: "skills", placeholder: "Read from the text when empty, e.g. AI, Career, Research" },
   ],
 };
 

@@ -413,3 +413,18 @@ export async function moderationCheck(text) {
     return { flagged: false, matches: [] };
   }
 }
+
+// Career Assistant turn → { reply, actions }; 503 when the LLM is busy.
+export async function careerAgent(body) {
+  const response = await postInternal("/career/agent", body, ASSIST_TIMEOUT_MS);
+  if (!response.ok) {
+    const detail = await readDetail(response);
+    if (response.status === 422) throw new PythonServiceError(400, "Invalid request");
+    throw new PythonServiceError(503, detail || "The assistant is busy right now. Please try again in a minute.");
+  }
+  const data = await response.json().catch(() => null);
+  if (!data || typeof data.reply !== "string" || !data.reply.trim()) {
+    throw new PythonServiceError(502, "The assistant returned an empty answer. Please try again.");
+  }
+  return { reply: data.reply.trim(), actions: Array.isArray(data.actions) ? data.actions : [] };
+}
