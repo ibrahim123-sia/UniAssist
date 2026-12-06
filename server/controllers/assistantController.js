@@ -63,7 +63,7 @@ export const askAssistant = async (req, res) => {
     // The listing the student has open, if any (always included).
     let selected = null;
     if (b.listingId && mongoose.isValidObjectId(b.listingId)) {
-      const doc = await Listing.findOne({ _id: b.listingId, status: "published" }).select({ createdBy: 0, extractedBy: 0, __v: 0, submittedBy: 0, source: 0 });
+      const doc = await Listing.findOne({ _id: b.listingId, status: "published", ...programClause(req.user) }).select({ createdBy: 0, extractedBy: 0, __v: 0, submittedBy: 0, source: 0 });
       if (doc) {
         const [p] = await personalize(req.user, [doc]);
         selected = p;
@@ -140,8 +140,9 @@ export const askAssistant = async (req, res) => {
       .filter((a) => !["open_listing", "save", "track", "draft", "calendar", "apply_link"].includes(a.type) || known.has(a.listingId))
       .filter((a) => a.type !== "start_interview" || known.has(a.listingId) || selected)
       .map((a) => {
+        // An id the model made up falls back to the open listing.
         const l = known.get(a.listingId) || selected;
-        return { ...a, listingId: a.listingId || (selected ? String(selected._id) : undefined), listingTitle: l?.title, kind: l?.kind };
+        return { ...a, listingId: l ? String(l._id) : undefined, listingTitle: l?.title, kind: l?.kind };
       })
       .slice(0, 4);
     res.json({ success: true, reply: out.reply, actions });

@@ -46,17 +46,26 @@ export default function CareerAssistantScreen({ route, navigation }: any) {
   const [done, setDone] = useState<Record<string, boolean>>({});
   const listRef = useRef<FlatList>(null);
 
+  // "Prepare me" / "Mock interview" from a listing. navigate() reuses this
+  // screen if it is already open, so each request (its `at`) runs once.
+  const handledRef = useRef<number | null>(null);
+  const p = route.params || {};
   useEffect(() => {
     navigation.setOptions({ title: "Career Assistant" });
-    const start = route.params?.mode === "interview" ? "Start the mock interview" : route.params?.mode === "prepare" ? "Make me a plan to get ready for this" : null;
-    if (start && route.params?.listing) send(start);
+    if (!p.at || handledRef.current === p.at) return;
+    handledRef.current = p.at;
+    if (p.mode) setMode(p.mode);
+    if (p.listing) setListing(p.listing);
+    const start = p.mode === "interview" ? "Start the mock interview" : p.mode === "prepare" ? "Make me a plan to get ready for this" : null;
+    if (start && p.listing) send(start, p.mode, p.listing, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [p.at]);
 
-  const send = async (text: string, modeArg = mode, listingArg = listing) => {
+  const send = async (text: string, modeArg = mode, listingArg = listing, fresh = false) => {
     const content = text.trim();
     if (!content || busy) return;
-    const next: Msg[] = [...messages, { role: "user", content }];
+    const next: Msg[] = [...(fresh ? [] : messages), { role: "user", content }];
+    if (fresh) setDone({});
     setMessages(next);
     setInput("");
     setBusy(true);
@@ -85,7 +94,7 @@ export default function CareerAssistantScreen({ route, navigation }: any) {
         const l = { id, title: a.listingTitle || "" };
         setMode("interview");
         setListing(l);
-        return send("Start the mock interview", "interview", l);
+        return send("Start the mock interview", "interview", l, true);
       }
       if (a.type === "save") await apiSaveListing(id, true);
       else if (a.type === "track") await apiSaveApplication(id, { status: a.status || "preparing" });
@@ -151,7 +160,8 @@ export default function CareerAssistantScreen({ route, navigation }: any) {
                 <Text selectable style={{ color: mine ? C.onPrimary : item.error ? C.danger : C.aiBubbleText, fontSize: 14, lineHeight: 20 }}>{item.content}</Text>
                 {item.actions?.length ? (
                   <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
-                    {item.actions.map((a, j) => {
+                    {/* Calendar files need the web app; the rest work here. */}
+                    {item.actions.filter((a) => a.type !== "calendar").map((a, j) => {
                       const key = `${index}-${j}`;
                       return (
                         <Pressable key={key} disabled={done[key] || busy} onPress={() => run(a, key)}

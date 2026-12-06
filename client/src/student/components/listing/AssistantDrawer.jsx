@@ -85,8 +85,11 @@ const AssistantDrawer = ({ kind, scholarshipType, open, onClose, focus, onOpenLi
   }, [messages, busy]);
 
   // Opened from a listing ("Prepare me" / "Mock interview") or a reminder link.
+  // Each request runs once: closing and reopening keeps the conversation.
+  const handledFocusRef = useRef(null);
   useEffect(() => {
-    if (!open || !focus) return;
+    if (!open || !focus || handledFocusRef.current === focus.at) return;
+    handledFocusRef.current = focus.at;
     setListing(focus.listingId ? { id: focus.listingId, title: focus.title } : null);
     if (focus.mode) setMode(focus.mode);
     if (focus.prompt) send(focus.prompt, focus.mode, focus.listingId ? { id: focus.listingId, title: focus.title } : null, true);

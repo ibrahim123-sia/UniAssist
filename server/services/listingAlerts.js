@@ -115,8 +115,9 @@ export async function runApplicationReminders(now = new Date()) {
   let sent = 0;
   const due = await Application.find({
     $or: [
-      { followUpAt: { $ne: null, $lte: now }, status: "applied" },
-      { interviewAt: { $ne: null, $gt: now, $lte: new Date(now.getTime() + DAY_MS) }, status: { $in: ["applied", "interview"] } },
+      // Skip ones already reminded for this date, so old rows can't fill the limit.
+      { followUpAt: { $ne: null, $lte: now }, status: "applied", $expr: { $ne: ["$remindedFollowUpFor", "$followUpAt"] } },
+      { interviewAt: { $ne: null, $gt: now, $lte: new Date(now.getTime() + DAY_MS) }, status: { $in: ["applied", "interview"] }, $expr: { $ne: ["$remindedInterviewFor", "$interviewAt"] } },
     ],
   }).limit(500);
   for (const app of due) {

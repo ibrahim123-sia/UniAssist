@@ -199,6 +199,10 @@ def _parse_json(text):
         return None
 
 
+# "...Question 2:" / "**Question 2:**" with nothing after it.
+_DANGLING_QUESTION = re.compile(r"question\s*\d+\s*[:.\-–]?\s*\**\s*$", re.IGNORECASE)
+
+
 def agent(mode, language, profile, listings, selected, messages):
     mode = mode if mode in AGENT_MODES else "chat"
     lang_rule = (
@@ -219,6 +223,14 @@ def agent(mode, language, profile, listings, selected, messages):
         convo.append({"role": role, "content": str(m.get("content") or "")[:3000]})
     raw = rag._llm_chat(convo, 0.4, config.CAREER_AGENT_MAX_TOKENS).strip()
     data = _parse_json(raw)
+    # Mock interview: the model sometimes stops right after "Question 1:"
+    # without the question itself. Ask once more for the complete turn.
+    reply = data.get("reply") if isinstance(data, dict) else raw
+    if mode == "interview" and isinstance(reply, str) and _DANGLING_QUESTION.search(reply):
+        print("  /career/agent: interview reply had no question; asking again")
+        convo.append({"role": "system", "content": "Your reply must end with the full text of the next interview question, not just its heading."})
+        raw = rag._llm_chat(convo, 0.4, config.CAREER_AGENT_MAX_TOKENS).strip()
+        data = _parse_json(raw)
     if not isinstance(data, dict) or not isinstance(data.get("reply"), str):
         return {"reply": raw, "actions": []}
     actions = []

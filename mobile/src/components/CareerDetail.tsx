@@ -82,7 +82,7 @@ export const CareerDetail: React.FC<{ listing: Listing; navigation: any }> = ({ 
   };
 
   const assistant = (mode: string) =>
-    navigation.navigate("CareerAssistant", { tab: listing.kind, listing: { id: listing._id, title: listing.title }, mode });
+    navigation.navigate("CareerAssistant", { tab: listing.kind, listing: { id: listing._id, title: listing.title }, mode, at: Date.now() });
 
   return (
     <>

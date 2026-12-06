@@ -21,12 +21,13 @@ const TrackPanel = ({ listing, onChange }) => {
   const app = listing.application;
   const [status, setStatus] = useState(app?.status || "");
   const [interviewAt, setInterviewAt] = useState(toLocalInput(app?.interviewAt));
-  const [notes, setNotes] = useState("");
+  const [notes, setNotes] = useState(app?.notes || "");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     setStatus(listing.application?.status || "");
     setInterviewAt(toLocalInput(listing.application?.interviewAt));
+    setNotes(listing.application?.notes || "");
   }, [listing._id, listing.application]);
 
   const save = async (changes) => {
@@ -34,7 +35,7 @@ const TrackPanel = ({ listing, onChange }) => {
     const res = await saveApplication(token, listing._id, changes);
     setBusy(false);
     if (!res.success) return toast.error(res.message);
-    onChange?.({ status: res.application.status, interviewAt: res.application.interviewAt });
+    onChange?.({ status: res.application.status, interviewAt: res.application.interviewAt, notes: res.application.notes || "" });
     toast.success(changes.status === "applied" ? "Marked as applied. We'll remind you to follow up in a week." : "Tracker updated");
   };
 
@@ -91,12 +92,13 @@ const TrackPanel = ({ listing, onChange }) => {
             />
           </label>
           <label className="text-xs text-muted">
-            Add a note
+            Notes
             <input
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && notes.trim() && save({ notes: notes.trim() }).then(() => setNotes(""))}
-              placeholder="e.g. Sent CV to HR, press Enter"
+              onBlur={() => notes.trim() !== (app?.notes || "") && save({ notes: notes.trim() })}
+              onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+              placeholder="e.g. Sent CV to HR on 5 Dec"
               maxLength={2000}
               className="mt-1 w-full px-2 py-1.5 rounded-control border text-sm bg-input-bg border-input-border text-text placeholder:text-placeholder"
             />

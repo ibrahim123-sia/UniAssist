@@ -2,6 +2,10 @@ import mongoose from "mongoose";
 import Application, { APPLICATION_STATUSES } from "../models/Application.js";
 import Listing from "../models/Listing.js";
 
+// A student can only track listings shown for their program (or for everyone).
+const programClause = (user) =>
+  user?.program ? { $or: [{ programs: { $exists: false } }, { programs: { $size: 0 } }, { programs: user.program }] } : {};
+
 // Student application tracker (GET/PUT/DELETE /api/applications).
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -78,7 +82,7 @@ export const upsertApplication = async (req, res) => {
 
     let app = await Application.findOne({ userId: req.user._id, listingId });
     if (!app) {
-      const listing = await Listing.findOne({ _id: listingId, status: "published" });
+      const listing = await Listing.findOne({ _id: listingId, status: "published", ...programClause(req.user) });
       if (!listing) return res.status(404).json({ success: false, message: "Listing not found" });
       if (listing.kind === "event") return res.status(400).json({ success: false, message: "Events can't be tracked as applications; save them instead" });
       app = new Application({
@@ -91,7 +95,7 @@ export const upsertApplication = async (req, res) => {
           deadline: listing.deadline,
           applyUrl: listing.applyUrl || listing.sourceUrl,
         },
-        timeline: [{ status: b.status || "preparing", at: new Date() }],
+        timeline: [],
       });
     }
     if (b.status !== undefined && b.status !== app.status) {
@@ -106,13 +110,22 @@ export const upsertApplication = async (req, res) => {
     if (b.notes !== undefined) app.notes = b.notes.trim();
     if (interviewAt !== undefined) app.interviewAt = interviewAt;
     if (followUpAt !== undefined) app.followUpAt = followUpAt;
-    if (app.interviewAt && app.status !== "interview" && b.status === undefined && interviewAt) {
+    // A new interview date moves an open application to Interview (never an
+    // offer, rejection or withdrawal).
+    if (interviewAt && b.status === undefined && ["preparing", "applied"].includes(app.status)) {
       app.timeline.push({ status: "interview", at: new Date() });
       app.status = "interview";
     }
+    if (app.isNew && !app.timeline.length) app.timeline.push({ status: app.status, at: new Date() });
     await app.save();
     res.json({ success: true, application: view(app) });
   } catch (error) {
+    // Two first updates at once (e.g. the assistant's Track button and the
+    // tracker): the second insert hits the unique index; apply it as an update.
+    if (error?.code === 11000 && !req.applicationRetried) {
+      req.applicationRetried = true;
+      return upsertApplication(req, res);
+    }
     console.error("upsertApplication error:", error);
     res.status(500).json({ success: false, message: "Failed to update the application" });
   }

@@ -38,9 +38,9 @@ export async function personalize(user, listings) {
   }
   const profiled = hasCareerProfile(user);
   const apps = await Application.find({ userId: user._id, listingId: { $in: plain.map((l) => l._id) } })
-    .select("listingId status interviewAt")
+    .select("listingId status interviewAt notes")
     .lean();
-  const appBy = new Map(apps.map((a) => [String(a.listingId), { status: a.status, interviewAt: a.interviewAt }]));
+  const appBy = new Map(apps.map((a) => [String(a.listingId), { status: a.status, interviewAt: a.interviewAt, notes: a.notes || "" }]));
   return plain.map((l) => ({
     ...l,
     saved: saved.has(String(l._id)),
