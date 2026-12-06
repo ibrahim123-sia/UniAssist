@@ -3,7 +3,7 @@ import {
   View, Text, FlatList, RefreshControl, TextInput, Pressable, ActivityIndicator, Image,
 } from "react-native";
 import {
-  Briefcase, Award, Search, AlertCircle, MapPin, Calendar, Clock, CalendarDays, ExternalLink,
+  Briefcase, Award, Search, AlertCircle, MapPin, Calendar, Clock, CalendarDays, ExternalLink, Sparkles, ClipboardList,
 } from "lucide-react-native";
 import { useTheme } from "../../hooks/useTheme";
 import { Card } from "../../components/Card";
@@ -14,6 +14,8 @@ import {
   EventDateBadge, EventStatusBadge, OriginalPostLink, openLink,
 } from "../../components/ListingParts";
 import { apiListListings, type Listing, type ListingKind } from "../../api/listings";
+import { apiGetCareerProfile } from "../../api/career";
+import { MatchPill, EligibilityPill, ApplicationPill } from "../../components/CareerParts";
 import { errorMessage } from "../../api/client";
 import type { Palette } from "../../theme/palette";
 
@@ -113,6 +115,18 @@ export default function ListingsScreen({ kind, navigation }: { kind: ListingKind
   const [error, setError] = useState<string | null>(null);
   // Responses for an older search/refresh are dropped.
   const requestRef = useRef(0);
+  // Scholarships: MS abroad or For your BS (never mixed). Final-year students
+  // and those planning a Master's start on MS abroad.
+  const [schType, setSchType] = useState<"ms_abroad" | "bs_funding" | null>(kind === "scholarship" ? null : "bs_funding");
+  useEffect(() => {
+    if (kind !== "scholarship" || schType) return;
+    apiGetCareerProfile()
+      .then(({ data }) => {
+        const p = data?.profile;
+        setSchType(p?.planningMsAbroad || (p?.semester ?? 0) >= 7 ? "ms_abroad" : "bs_funding");
+      })
+      .catch(() => setSchType("bs_funding"));
+  }, [kind, schType]);
 
   useEffect(() => {
     const t = setTimeout(() => setQuery(search.trim()), SEARCH_DEBOUNCE_MS);
@@ -125,14 +139,15 @@ export default function ListingsScreen({ kind, navigation }: { kind: ListingKind
   // Reads one server page from `offset`.
   const fetchFrom = useCallback(async (offset: number) => {
     const { data } = await apiListListings({
-      kind, limit: PAGE_SIZE, offset,
+      kind, limit: PAGE_SIZE, offset, sort: "match",
+      ...(kind === "scholarship" && schType ? { scholarshipType: schType } : {}),
       ...(query ? { search: query } : {}),
       ...(pastView ? { past: true } : {}),
       ...(closedToo ? { includeExpired: true } : {}),
     });
     const kept: Listing[] = data?.listings || [];
     return { kept, next: offset + kept.length, count: data?.total ?? 0 };
-  }, [kind, query, pastView, closedToo]);
+  }, [kind, query, pastView, closedToo, schType]);
 
   const load = useCallback(async () => {
     const req = ++requestRef.current;
@@ -151,7 +166,10 @@ export default function ListingsScreen({ kind, navigation }: { kind: ListingKind
     }
   }, [fetchFrom, noun]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    if (kind === "scholarship" && !schType) return;
+    load();
+  }, [load, kind, schType]);
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -185,6 +203,27 @@ export default function ListingsScreen({ kind, navigation }: { kind: ListingKind
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <View style={{ paddingHorizontal: 14, paddingTop: 12 }}>
+        <View style={{ flexDirection: "row", gap: 8, marginBottom: 10 }}>
+          <Pressable onPress={() => navigation.navigate("CareerAssistant", { tab: kind, scholarshipType: schType })}
+            accessibilityRole="button"
+            style={{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: C.primary, paddingVertical: 9, borderRadius: 12 }}>
+            <Sparkles color={C.onPrimary} size={14} />
+            <Text style={{ color: C.onPrimary, fontWeight: "700", fontSize: 13 }}>Career Assistant</Text>
+          </Pressable>
+          {!isEvent ? (
+            <Pressable onPress={() => navigation.navigate("MyApplications")} accessibilityRole="button"
+              style={{ flexDirection: "row", alignItems: "center", gap: 6, borderColor: C.borderStrong, borderWidth: 1, paddingHorizontal: 12, borderRadius: 12 }}>
+              <ClipboardList color={C.label} size={14} />
+              <Text style={{ color: C.label, fontWeight: "600", fontSize: 13 }}>Applications</Text>
+            </Pressable>
+          ) : null}
+        </View>
+        {kind === "scholarship" ? (
+          <View style={{ flexDirection: "row", marginBottom: 6 }}>
+            <FilterChip label="MS abroad" active={schType === "ms_abroad"} onPress={() => setSchType("ms_abroad")} />
+            <FilterChip label="For your BS" active={schType === "bs_funding"} onPress={() => setSchType("bs_funding")} />
+          </View>
+        ) : null}
         <View style={{
           flexDirection: "row", alignItems: "center", gap: 8,
           backgroundColor: C.inputBg, borderColor: C.border, borderWidth: 1, borderRadius: 12, paddingHorizontal: 10,
@@ -252,6 +291,16 @@ export default function ListingsScreen({ kind, navigation }: { kind: ListingKind
                   </View>
                   {item.organization ? (
                     <Text style={{ color: C.muted, fontSize: 13, marginTop: 4 }}>{item.organization}</Text>
+                  ) : null}
+                  {item.match || item.application ? (
+                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
+                      <MatchPill match={item.match} />
+                      <EligibilityPill match={item.match} />
+                      <ApplicationPill status={item.application?.status} />
+                    </View>
+                  ) : null}
+                  {item.match?.reasons?.[0] ? (
+                    <Text style={{ color: C.muted, fontSize: 12, marginTop: 4 }} numberOfLines={1}>{item.match.reasons[0]}</Text>
                   ) : null}
                   {item.location || dl ? (
                     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12, marginTop: 6 }}>

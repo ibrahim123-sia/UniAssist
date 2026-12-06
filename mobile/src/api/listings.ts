@@ -33,6 +33,20 @@ export interface Listing {
   posterUrl?: string | null;
   publishedAt?: string | null;
   createdAt?: string;
+  // Personal fields (students): match score, saved, application status.
+  skills?: string[];
+  scholarshipType?: "ms_abroad" | "bs_funding" | null;
+  scholarshipGroup?: "maju" | "government" | "other" | null;
+  saved?: boolean;
+  application?: { status: string; interviewAt?: string | null } | null;
+  match?: {
+    score: number;
+    label: string;
+    reasons: string[];
+    missing: string[];
+    missingSkills?: string[];
+    eligibility?: { status: "eligible" | "check" | "not_eligible"; label: string } | null;
+  } | null;
 }
 
 export const apiListListings = (params: {
@@ -46,4 +60,8 @@ export const apiListListings = (params: {
   // Events only: by default the server returns upcoming/ongoing events
   // (soonest first); `past` returns only ended events, most recent first.
   past?: boolean;
+  // Students: "match" puts the best fit first.
+  sort?: "match";
+  saved?: boolean;
+  scholarshipType?: "ms_abroad" | "bs_funding";
 }) => client.get("/api/listings", { params });

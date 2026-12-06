@@ -16,6 +16,9 @@ import IssueDetailScreen from "../screens/student/IssueDetailScreen";
 import NewIssueScreen from "../screens/student/NewIssueScreen";
 import ChatScreen from "../screens/student/ChatScreen";
 import ListingDetailScreen from "../screens/student/ListingDetailScreen";
+import CareerAssistantScreen from "../screens/student/CareerAssistantScreen";
+import MyApplicationsScreen from "../screens/student/MyApplicationsScreen";
+import CareerProfileScreen from "../screens/student/CareerProfileScreen";
 import MyQuestionsScreen from "../screens/student/MyQuestionsScreen";
 import NotificationsScreen from "../screens/common/NotificationsScreen";
 
@@ -66,6 +69,12 @@ export default function RootNavigator() {
               options={{ ...stackHeader, title: "Chat" }} />
             <Stack.Screen name="ListingDetail" component={ListingDetailScreen}
               options={{ ...stackHeader, title: "Details" }} />
+            <Stack.Screen name="CareerAssistant" component={CareerAssistantScreen}
+              options={{ ...stackHeader, title: "Career Assistant" }} />
+            <Stack.Screen name="MyApplications" component={MyApplicationsScreen}
+              options={{ ...stackHeader, title: "My applications" }} />
+            <Stack.Screen name="CareerProfile" component={CareerProfileScreen}
+              options={{ ...stackHeader, title: "Career profile" }} />
             <Stack.Screen name="MyQuestions" component={MyQuestionsScreen}
               options={{ ...stackHeader, title: "My questions" }} />
             <Stack.Screen name="Notifications" component={NotificationsScreen}

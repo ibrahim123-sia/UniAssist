@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { View, Text, ScrollView, Alert, Pressable, ActivityIndicator } from "react-native";
 import { useDispatch, useSelector } from "react-redux";
-import { LogOut, Camera, Moon, Sun, HelpCircle, ChevronRight } from "lucide-react-native";
+import { LogOut, Camera, Moon, Sun, HelpCircle, Target, ClipboardList, ChevronRight } from "lucide-react-native";
 import * as ImagePicker from "expo-image-picker";
 
 import { useTheme } from "../../hooks/useTheme";
@@ -183,6 +183,32 @@ export default function ProfileScreen({ navigation }: any) {
             <Text style={{ color: C.heading, fontWeight: "700", fontSize: 14 }}>My questions</Text>
             <Text style={{ color: C.muted, fontSize: 12, marginTop: 2 }}>
               Questions you sent to the university admin and their answers
+            </Text>
+          </View>
+          <ChevronRight color={C.muted} size={18} />
+        </Card>
+      </Pressable>
+      <Pressable onPress={() => navigation.navigate("CareerProfile")} accessibilityRole="button"
+        style={{ marginTop: 12 }}>
+        <Card style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 14 }}>
+          <Target color={C.primary} size={20} />
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: C.heading, fontWeight: "700", fontSize: 14 }}>Career profile</Text>
+            <Text style={{ color: C.muted, fontSize: 12, marginTop: 2 }}>
+              Skills, semester, CGPA and MS plans used for your match scores
+            </Text>
+          </View>
+          <ChevronRight color={C.muted} size={18} />
+        </Card>
+      </Pressable>
+      <Pressable onPress={() => navigation.navigate("MyApplications")} accessibilityRole="button"
+        style={{ marginTop: 12 }}>
+        <Card style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 14 }}>
+          <ClipboardList color={C.primary} size={20} />
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: C.heading, fontWeight: "700", fontSize: 14 }}>My applications</Text>
+            <Text style={{ color: C.muted, fontSize: 12, marginTop: 2 }}>
+              Jobs and scholarships you're preparing for or have applied to
             </Text>
           </View>
           <ChevronRight color={C.muted} size={18} />

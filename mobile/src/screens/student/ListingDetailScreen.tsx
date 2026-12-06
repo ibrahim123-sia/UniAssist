@@ -9,6 +9,7 @@ import {
   applyLinkUrl, openLink, OriginalPostLink,
 } from "../../components/ListingParts";
 import type { Listing } from "../../api/listings";
+import { CareerDetail } from "../../components/CareerDetail";
 
 const Field = ({ label, value, C }: { label: string; value?: string | null; C: any }) =>
   value && String(value).trim() ? (
@@ -117,6 +118,7 @@ export default function ListingDetailScreen({ route, navigation }: any) {
           <OriginalPostLink listing={listing} style={{ marginTop: 12 }} />
         </Card>
 
+        <CareerDetail listing={listing} navigation={navigation} />
         <Section title="About this event" body={listing.description} C={C} />
         <Section title="Requirements" body={listing.requirements} C={C} />
       </ScrollView>
@@ -167,6 +169,7 @@ export default function ListingDetailScreen({ route, navigation }: any) {
         <OriginalPostLink listing={listing} style={{ marginTop: 12 }} />
       </Card>
 
+      <CareerDetail listing={listing} navigation={navigation} />
       <Section title="Description" body={listing.description} C={C} />
       <Section title="Requirements" body={listing.requirements} C={C} />
       {!job ? <Section title="Eligibility" body={listing.eligibility} C={C} /> : null}
