@@ -142,16 +142,12 @@ async def track_kb_writes(request, call_next):
         kb_snapshot.mark_dirty()
     return response
 
-# CORS — allow Vite dev client (5173) and any extra origin via env
-default_origins = ["http://localhost:5173", "http://127.0.0.1:5173"]
-extra = os.getenv("CORS_ALLOW_ORIGINS", "")
-if extra:
-    default_origins.extend([o.strip() for o in extra.split(",") if o.strip()])
-
+# CORS — any front-end URL may call the API. Auth is a header token, not a
+# cookie, so credentials (cookies) are not allowed cross-site.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=default_origins,
-    allow_credentials=True,
+    allow_origins=["*"],
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )

@@ -113,7 +113,6 @@ export class AiService extends Container {
       ]),
       USE_LOCAL_LLM: "false",
       NODE_INTERNAL_URL: trimSlash(env.PUBLIC_URL),
-      CORS_ALLOW_ORIGINS: env.CLIENT_URL || "",
     };
   }
 }

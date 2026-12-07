@@ -181,7 +181,7 @@ MONGODB_URI=<your-mongodb-connection-string>
 JWT_SECRET=<random-secret>
 INTERNAL_SECRET=<shared-secret-with-python-service>
 PYTHON_BACKEND_URL=http://localhost:8000
-# Allowed browser origin(s) for CORS, comma-separated
+# Web app address(es), comma-separated (CORS is open to any front-end URL)
 CLIENT_URL=http://localhost:5173
 # Web app address used in email links (defaults to the first CLIENT_URL entry)
 # APP_URL=https://uniassist.example.edu
@@ -212,7 +212,6 @@ CLIENT_URL=http://localhost:5173
 JWT_SECRET=<same-as-server-JWT_SECRET>
 INTERNAL_SECRET=<same-as-server-INTERNAL_SECRET>
 NODE_INTERNAL_URL=http://localhost:3000
-CORS_ALLOW_ORIGINS=http://localhost:5173
 
 # LLM backend switch: false = cloud (Groq → Gemini), true = local Ollama
 USE_LOCAL_LLM=false

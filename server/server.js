@@ -46,13 +46,10 @@ backfillListingInsights().catch((error) => console.warn("Listing backfill failed
 // X-Forwarded-For, or every visitor shares the proxy's IP in rate limits.
 if (process.env.TRUST_PROXY) app.set("trust proxy", Number(process.env.TRUST_PROXY) || process.env.TRUST_PROXY);
 
-// Only the web client may call the API from a browser. CLIENT_URL may hold a
-// comma-separated list (e.g. local dev + production).
-const allowedOrigins = (process.env.CLIENT_URL || "http://localhost:5173")
-  .split(",")
-  .map((o) => o.trim())
-  .filter(Boolean);
-app.use(cors({ origin: allowedOrigins }));
+// Any web front end (local, LAN IP, preview or production URL) may call the
+// API. Safe because sign-in uses the Authorization header, not cookies: another
+// site can't read a user's token. CLIENT_URL is still used for email links.
+app.use(cors());
 
 app.use((req, res, next) => {
   res.set("X-Content-Type-Options", "nosniff");
