@@ -43,6 +43,7 @@ UniAssist puts every routine student interaction with the university behind one 
 - [Screenshots](#-screenshots)
 - [Tech stack](#-tech-stack)
 - [Getting started](#-getting-started)
+- [Testing & evaluation](#-testing--evaluation)
 - [Deploying to Cloudflare](#-deploying-to-cloudflare)
 - [Project structure](#-project-structure)
 - [Security](#-security)
@@ -51,7 +52,7 @@ UniAssist puts every routine student interaction with the university behind one 
 ## ✨ Features
 
 ### 🤖 AI Assistant (RAG)
-- **Retrieval-Augmented Generation** grounded in scraped MAJU website content plus admin-uploaded documents — answers are drawn from a vector store, never hallucinated free-form.
+- **Retrieval-Augmented Generation** grounded in scraped MAJU website content plus admin-uploaded documents — answers are drawn from retrieved context, and a relevance gate (`RAG_MIN_SCORE`) sends questions with no good match to the admins instead of the LLM. Each answer can show its sources.
 - **Hybrid retrieval**: semantic vector search (ChromaDB + `all-MiniLM-L6-v2` embeddings) merged with a TF-IDF keyword fallback so exact terms (fees, emails, course codes) are never missed.
 - **Conversation memory**: the last few turns are forwarded to the LLM so follow-ups like *"and its fee?"* resolve correctly; elliptical questions also re-prepend the prior topic to the retrieval query.
 - **Multilingual output**: English, Roman Urdu, and mixed replies. A language detector picks the target, and a layered guard forces Latin-script Roman Urdu with Urdu (not Hindi) vocabulary.
@@ -181,8 +182,12 @@ MONGODB_URI=<your-mongodb-connection-string>
 JWT_SECRET=<random-secret>
 INTERNAL_SECRET=<shared-secret-with-python-service>
 PYTHON_BACKEND_URL=http://localhost:8000
-# Web app address(es), comma-separated (CORS is open to any front-end URL)
+# Web app address(es), comma-separated — the browser origins allowed by CORS.
+# Outside production any localhost / 127.0.0.1 / LAN-IP (192.168.*, 10.*) port
+# is allowed too (Vite on 5174, Expo web).
 CLIENT_URL=http://localhost:5173
+# More allowed browser origins, comma-separated
+# CORS_ALLOW_ORIGINS=https://preview.uniassist.example.edu
 # Web app address used in email links (defaults to the first CLIENT_URL entry)
 # APP_URL=https://uniassist.example.edu
 # University email is set in the web admin panel (Admin → Settings). These are
@@ -195,6 +200,11 @@ CLIENT_URL=http://localhost:5173
 # TRUST_PROXY=1
 # Hours before an unanswered ticket is escalated (departments can override)
 # ISSUE_SLA_HOURS=48
+# Guest chat: questions all guests may ask per UTC day (default 300, 0 = no cap)
+# GUEST_DAILY_LIMIT=300
+# Cloudflare Turnstile check for guest chat (off when unset; set the client's
+# VITE_TURNSTILE_SITE_KEY too)
+# TURNSTILE_SECRET_KEY=<turnstile-secret-key>
 # Cloudflare R2 (production): uploads are also stored in this bucket
 # R2_ACCOUNT_ID=<cloudflare-account-id>
 # R2_ACCESS_KEY_ID=<r2-access-key>
@@ -246,7 +256,8 @@ WHISPER_COMPUTE_TYPE=int8
 
 ```env
 VITE_SERVER_URL=http://localhost:3000
-VITE_PYTHON_URL=http://localhost:8000
+# Optional: Cloudflare Turnstile site key for the guest chat (with the server's TURNSTILE_SECRET_KEY)
+# VITE_TURNSTILE_SITE_KEY=<turnstile-site-key>
 ```
 
 `mobile/.env` (see `mobile/.env.example`):
@@ -304,6 +315,23 @@ Then open **http://localhost:5173**.
    Until this is done, student registration and password reset answer "Email service is not configured yet"
    (the `.env` `EMAIL_USER`/`EMAIL_PASS` fallback is used if set).
 
+## 🧪 Testing & Evaluation
+
+Every push and pull request runs the [CI workflow](.github/workflows/ci.yml): server tests, AI-service tests,
+the web lint + build, the mobile type check and a Worker syntax check. No secrets are needed.
+
+```bash
+cd server && npm test           # node:test + supertest + in-memory MongoDB (~120 tests)
+cd python && python -m pytest   # offline: LLMs, embeddings and ChromaDB are stubbed (~125 tests)
+```
+
+**RAG evaluation** (`python/eval/`): a 183-question set (English, Roman Urdu, mixed, and 30 unanswerable)
+built from the knowledge base. `python eval/run_eval.py --mode retrieval` compares dense, keyword, hybrid and
+hybrid + Roman-Urdu retrieval (Hit@k, MRR) and calibrates the relevance threshold; `--mode e2e` checks key
+facts, unsupported numbers/emails/phones and refusals per LLM provider. Latest measured results are in
+[`python/eval/results/latest_summary.md`](python/eval/results/latest_summary.md). The set is a silver set:
+see `python/eval/README.md` for how to review it.
+
 ## 🌐 Deploying to Cloudflare
 
 Everything runs on Cloudflare; MongoDB stays on Atlas.
@@ -313,13 +341,13 @@ Everything runs on Cloudflare; MongoDB stays on Atlas.
 | Web client | Workers static assets (`uniassist-web`), SPA fallback | `client/wrangler.jsonc` |
 | API server (`server/`) | Cloudflare Container `ApiServer` — `basic`, 1 GiB | `server/Dockerfile` |
 | AI service (`python/`) | Cloudflare Container `AiService` — `standard-1`, 4 GiB, models baked into the image | `python/Dockerfile` |
-| Front door | Worker `uniassist-api`: `/uploads/*` → R2, `/ai/*` → AI service, everything else → API server | `cloudflare/` |
+| Front door | Worker `uniassist-api`: public `/uploads/*` → R2, `/uploads/issues/*` (private attachments) and everything else → API server; `/ai/*` → AI service, only for the API server (`INTERNAL_SECRET` header) | `cloudflare/` |
 | Files | R2 bucket `uniassist-uploads`: uploads + the knowledge-base snapshot | — |
 | Background jobs | Cron Trigger every hour → SLA escalation | `cloudflare/wrangler.jsonc` |
 
 Container disks are wiped whenever a container sleeps or is redeployed, so:
 
-- **Uploads** (attachments, avatars, posters) are copied to R2 as they are saved (`server/services/fileStore.js`), and the Worker serves `/uploads/*` from the bucket.
+- **Uploads** (attachments, avatars, posters) are copied to R2 as they are saved (`server/services/fileStore.js`). The Worker serves avatars and posters from the bucket; complaint attachments are private, so it passes them to the API server, which checks the signed-in user first.
 - **The knowledge base** (ChromaDB) is restored from R2 on startup and saved back after admin changes (`python/kb_snapshot.py`).
 - Both are no-ops without the `R2_*` settings, so local development is unchanged.
 
@@ -339,7 +367,9 @@ npx wrangler secret put JWT_SECRET
 npx wrangler secret put INTERNAL_SECRET
 npx wrangler secret put R2_ACCESS_KEY_ID        # R2 API token, Object Read & Write
 npx wrangler secret put R2_SECRET_ACCESS_KEY
+npx wrangler secret put CLOUDFLARE_AI_TOKEN     # Workers AI (first choice); and/or:
 npx wrangler secret put GROQ_API_KEY            # and/or GEMINI_API_KEY
+npx wrangler secret put TURNSTILE_SECRET_KEY    # optional: guest chat security check
 
 # 4. Backend: Worker + both containers (Docker must be running)
 npm run deploy
@@ -347,8 +377,7 @@ npm run deploy
 # 5. Web client
 cd ../client
 VITE_SERVER_URL=https://uniassist-api.<you>.workers.dev \
-VITE_PYTHON_URL=https://uniassist-api.<you>.workers.dev/ai \
-npm run build && npx wrangler deploy
+npm run build && npx wrangler deploy   # add VITE_TURNSTILE_SITE_KEY=... if you set that secret
 ```
 
 Then create the first admin from your machine against the Atlas database (`npm run create-admin` in `server/`), and point the mobile app at the Worker (`EXPO_PUBLIC_SERVER_URL=https://uniassist-api.<you>.workers.dev`). The full step-by-step guide (with costs, custom domains and troubleshooting) is the Cloudflare deployment PDF in `doc/`.

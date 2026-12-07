@@ -6,7 +6,7 @@ root `README.md` for the whole project.
 ## Run locally
 
 ```bash
-cp .env.example .env   # VITE_SERVER_URL (Node API) and VITE_PYTHON_URL (AI service)
+cp .env.example .env   # VITE_SERVER_URL (Node API); optional VITE_TURNSTILE_SITE_KEY
 npm install
 npm run dev            # http://localhost:5173
 ```
@@ -45,7 +45,6 @@ fallback (`BrowserRouter` routes like `/chat` serve `index.html`), and
 
 ```bash
 VITE_SERVER_URL=https://uniassist-api.<you>.workers.dev \
-VITE_PYTHON_URL=https://uniassist-api.<you>.workers.dev/ai \
 npm run build && npx wrangler deploy
 ```
 
