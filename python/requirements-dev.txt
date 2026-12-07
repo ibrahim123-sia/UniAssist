@@ -1,0 +1,9 @@
+# Test / evaluation tooling for the Python AI service.
+# Full dev setup:   pip install -r requirements.txt -r requirements-dev.txt
+# CI (no torch / Chroma / Whisper / LLM SDKs — the tests stub them):
+#   grep -vE '^(--extra-index-url|torch|sentence-transformers|huggingface-hub|chromadb|faster-whisper|ollama|groq|boto3)' \
+#     requirements.txt > requirements-ci.txt
+#   pip install -r requirements-ci.txt -r requirements-dev.txt
+#   python -m pytest
+pytest==9.0.3
+httpx==0.28.1          # FastAPI TestClient transport
