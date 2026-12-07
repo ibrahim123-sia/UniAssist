@@ -1,7 +1,12 @@
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
-import pythonAxios, { withAuth, withAuthMultipart } from "../../utils/pythonAxios";
+import axios from "../../utils/axios";
 
-// FastAPI puts errors in `detail`: a string for HTTPException, a list of
+// Knowledge-base endpoints of the AI service, reached through the API
+// server's admin proxy (/api/admin/kb/*) with the usual sign-in token.
+const KB = "/api/admin/kb";
+const withAuth = (getState) => ({ headers: { Authorization: getState().auth.token } });
+
+// The proxy passes FastAPI's errors through: `detail`: a string for HTTPException, a list of
 // {msg} objects for request-validation (422) errors.
 const errorMessage = (error, fallback) => {
   const detail = error.response?.data?.detail;
@@ -20,7 +25,7 @@ export const fetchChunks = createAsyncThunk(
       params.set("limit", String(limit));
       params.set("offset", String(offset));
       if (search) params.set("search", search);
-      const { data } = await pythonAxios.get(`/chunks?${params.toString()}`, withAuth(getState));
+      const { data } = await axios.get(`${KB}/chunks?${params.toString()}`, withAuth(getState));
       return data;
     } catch (error) {
       return { success: false, message: errorMessage(error, "Failed to load chunks") };
@@ -32,7 +37,7 @@ export const getChunk = createAsyncThunk(
   "adminData/get",
   async (id, { getState }) => {
     try {
-      const { data } = await pythonAxios.get(`/chunks/${id}`, withAuth(getState));
+      const { data } = await axios.get(`${KB}/chunks/${id}`, withAuth(getState));
       return data;
     } catch (error) {
       return { success: false, message: errorMessage(error, "Failed to load chunk") };
@@ -44,7 +49,7 @@ export const addChunk = createAsyncThunk(
   "adminData/add",
   async ({ text, source }, { getState }) => {
     try {
-      const { data } = await pythonAxios.post(`/chunks`, { text, source }, withAuth(getState));
+      const { data } = await axios.post(`${KB}/chunks`, { text, source }, withAuth(getState));
       return data;
     } catch (error) {
       return { success: false, message: errorMessage(error, "Failed to add chunk") };
@@ -56,7 +61,7 @@ export const updateChunk = createAsyncThunk(
   "adminData/update",
   async ({ id, text }, { getState }) => {
     try {
-      const { data } = await pythonAxios.patch(`/chunks/${id}`, { text }, withAuth(getState));
+      const { data } = await axios.patch(`${KB}/chunks/${id}`, { text }, withAuth(getState));
       return data;
     } catch (error) {
       return { success: false, message: errorMessage(error, "Failed to update chunk") };
@@ -68,7 +73,7 @@ export const deleteChunk = createAsyncThunk(
   "adminData/delete",
   async (id, { getState }) => {
     try {
-      const { data } = await pythonAxios.delete(`/chunks/${id}`, withAuth(getState));
+      const { data } = await axios.delete(`${KB}/chunks/${id}`, withAuth(getState));
       return { ...data, id };
     } catch (error) {
       return { success: false, message: errorMessage(error, "Failed to delete chunk") };
@@ -87,8 +92,9 @@ export const uploadDocument = createAsyncThunk(
       fd.append("file", file);
       if (source) fd.append("source", source);
       let lastPct = -1;
-      const { data } = await pythonAxios.post(`/documents`, fd, {
-        ...withAuthMultipart(getState),
+      const { data } = await axios.post(`${KB}/documents`, fd, {
+        // axios sets the multipart Content-Type (with its boundary) itself.
+        ...withAuth(getState),
         onUploadProgress: (e) => {
           const pct = e.total ? Math.round((e.loaded / e.total) * 100) : null;
           if (pct === null || pct === lastPct) return;
@@ -111,7 +117,7 @@ export const startKbIngest = createAsyncThunk(
     try {
       const body = { url, mode };
       if (mode === "site") body.maxPages = maxPages;
-      const { data } = await pythonAxios.post(`/kb/ingest-url`, body, withAuth(getState));
+      const { data } = await axios.post(`${KB}/ingest-url`, body, withAuth(getState));
       return { success: true, ...data };
     } catch (error) {
       return {
@@ -129,8 +135,8 @@ export const fetchKbJob = createAsyncThunk(
   "adminData/kbJob",
   async (jobId, { getState }) => {
     try {
-      const { data } = await pythonAxios.get(
-        `/kb/jobs/${encodeURIComponent(jobId)}`,
+      const { data } = await axios.get(
+        `${KB}/jobs/${encodeURIComponent(jobId)}`,
         withAuth(getState)
       );
       return { success: true, job: data };
@@ -148,7 +154,7 @@ export const fetchKbJobs = createAsyncThunk(
   "adminData/kbJobs",
   async (_, { getState }) => {
     try {
-      const { data } = await pythonAxios.get(`/kb/jobs`, withAuth(getState));
+      const { data } = await axios.get(`${KB}/jobs`, withAuth(getState));
       const jobs = Array.isArray(data) ? data : data?.jobs || [];
       return { success: true, jobs };
     } catch (error) {
@@ -163,7 +169,7 @@ export const fetchKbSources = createAsyncThunk(
   "adminData/kbSources",
   async (_, { getState }) => {
     try {
-      const { data } = await pythonAxios.get(`/kb/sources`, withAuth(getState));
+      const { data } = await axios.get(`${KB}/sources`, withAuth(getState));
       const rows = Array.isArray(data) ? data : data?.sources || data?.items || [];
       const sources = rows
         .map((r) =>
@@ -186,8 +192,8 @@ export const deleteKbSource = createAsyncThunk(
   "adminData/deleteKbSource",
   async (source, { getState }) => {
     try {
-      const { data } = await pythonAxios.delete(
-        `/kb/sources?url=${encodeURIComponent(source)}`,
+      const { data } = await axios.delete(
+        `${KB}/sources?url=${encodeURIComponent(source)}`,
         withAuth(getState)
       );
       return { ...(data && typeof data === "object" ? data : {}), success: true, source };

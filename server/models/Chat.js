@@ -55,6 +55,13 @@ const ChatSchema = new mongoose.Schema(
         // Assistant replies to "show me jobs/scholarships/events": the
         // listings shown as cards under the reply (a snapshot).
         listings: { type: [mongoose.Schema.Types.Mixed], default: undefined },
+        // Answered assistant replies: up to 3 knowledge-base sources the
+        // answer came from (url null for a title-only source such as an
+        // uploaded document). Absent on older messages.
+        sources: {
+          type: [{ _id: false, title: { type: String, required: true }, url: { type: String, default: null } }],
+          default: undefined,
+        },
       },
     ],
   },

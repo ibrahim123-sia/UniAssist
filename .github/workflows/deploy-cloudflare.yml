@@ -5,7 +5,7 @@
 # One-time setup (see the deployment guide in doc/):
 #   Repository secrets:   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID
 #   Repository variables: VITE_SERVER_URL  (e.g. https://uniassist-api.<you>.workers.dev)
-#                         VITE_PYTHON_URL  (the same URL + /ai)
+#                         VITE_TURNSTILE_SITE_KEY (optional: guest chat check)
 #   App secrets (MONGODB_URI, JWT_SECRET, ...) are stored on the Worker with
 #   `npx wrangler secret put` — they are not needed here.
 name: Deploy to Cloudflare
@@ -65,8 +65,8 @@ jobs:
 
       - name: Check build settings
         run: |
-          if [ -z "${{ vars.VITE_SERVER_URL }}" ] || [ -z "${{ vars.VITE_PYTHON_URL }}" ]; then
-            echo "::error::Set the VITE_SERVER_URL and VITE_PYTHON_URL repository variables first."
+          if [ -z "${{ vars.VITE_SERVER_URL }}" ]; then
+            echo "::error::Set the VITE_SERVER_URL repository variable first."
             exit 1
           fi
 
@@ -75,7 +75,7 @@ jobs:
         run: npm install --no-audit --no-fund && npm run build
         env:
           VITE_SERVER_URL: ${{ vars.VITE_SERVER_URL }}
-          VITE_PYTHON_URL: ${{ vars.VITE_PYTHON_URL }}
+          VITE_TURNSTILE_SITE_KEY: ${{ vars.VITE_TURNSTILE_SITE_KEY }}
 
       - name: Deploy static site
         working-directory: client

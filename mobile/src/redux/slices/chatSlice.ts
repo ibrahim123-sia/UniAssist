@@ -25,6 +25,9 @@ export interface ChatMessage {
   // Assistant replies: the student's message looked like a personal complaint,
   // so "Register a complaint" is highlighted. Stored on the server's chat too.
   suggestComplaint?: boolean;
+  // Answered assistant replies: up to 3 knowledge-base sources (url null for
+  // a title-only source).
+  sources?: { title: string; url?: string | null }[];
 }
 
 // Stable list key for a message (also keys per-message UI state).

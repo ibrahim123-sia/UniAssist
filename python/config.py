@@ -284,6 +284,20 @@ CLOUD_LLM_TIMEOUT = int(os.getenv("CLOUD_LLM_TIMEOUT", "60"))  # seconds
 LLM_KEEP_ALIVE = os.getenv("OLLAMA_KEEP_ALIVE", "24h")
 TOP_K_RESULTS = 8                            # Number of chunks to retrieve per question (increased for more context)
 KEYWORD_BOOST_TOP_K = 8                      # Extra chunks pulled by keyword fallback before merging
+# Minimum relevance of the BEST retrieved chunk (hybrid score: cosine
+# similarity + normalised keyword score, roughly 0-2.5). Below it the question
+# gets the "no information" reply with answered=false (Node files it under
+# Unanswered Questions) without calling the LLM. 0 disables the gate.
+# Calibrated on python/eval/eval_set.jsonl — see python/eval/results/latest_summary.md.
+RAG_MIN_SCORE = float(os.getenv("RAG_MIN_SCORE", "0.55"))
+
+
+# =============================================================
+# API
+# =============================================================
+# FastAPI's /docs, /redoc and /openapi.json list every internal and admin
+# endpoint, so they are off unless explicitly enabled (local development).
+ENABLE_API_DOCS = os.getenv("ENABLE_API_DOCS", "false").strip().lower() in ("1", "true", "yes", "on")
 
 
 # =============================================================

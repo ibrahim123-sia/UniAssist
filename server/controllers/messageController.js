@@ -47,10 +47,10 @@ async function askAndCapture(question, { user, chatId, history, captureText, fal
     if (complaint) {
       const answered = result.answered !== false;
       const content = answered || result.flagged ? result.answer : COMPLAINT_REPLY;
-      return { content, answered, escalated: false, questionId: null };
+      return { content, answered, escalated: false, questionId: null, sources: answered ? result.sources : undefined };
     }
     const meta = await handleAskResult(result, { question: captureText ?? question, user, chatId });
-    return { content: result.answer, ...meta };
+    return { content: result.answer, ...meta, sources: meta.answered ? result.sources : undefined };
   } catch (error) {
     console.error(`${logLabel}:`, error.message);
     return { content: fallback, answered: false, escalated: false, questionId: null };
@@ -136,6 +136,7 @@ export const textMessageController = async (req, res) => {
       questionId: ask.questionId ?? undefined,
       suggestComplaint,
       listings: ask.listings?.length ? ask.listings : undefined,
+      sources: ask.sources?.length ? ask.sources : undefined,
       timestamp: Date.now(),
     };
     await appendTurn(chat, userMessage, reply);
@@ -202,6 +203,7 @@ export const emailMessageController = async (req, res) => {
       emailData: { recipient, subject: subject || "Drafted Email", isSent: false },
       answered: ask.answered,
       questionId: ask.questionId ?? undefined,
+      sources: ask.sources?.length ? ask.sources : undefined,
       timestamp: Date.now(),
     };
     await appendTurn(chat, userMessage, reply);
@@ -280,6 +282,7 @@ export const voiceMessageController = async (req, res) => {
       questionId: ask.questionId ?? undefined,
       suggestComplaint,
       listings: ask.listings?.length ? ask.listings : undefined,
+      sources: ask.sources?.length ? ask.sources : undefined,
       timestamp: Date.now(),
     };
     await appendTurn(chat, userMessage, reply);

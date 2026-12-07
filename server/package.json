@@ -7,7 +7,8 @@
   "scripts": {
     "server": "nodemon server.js",
     "start": "node server.js",
-    "create-admin": "node scripts/createAdmin.js"
+    "create-admin": "node scripts/createAdmin.js",
+    "test": "node --test --test-concurrency=1 \"tests/**/*.test.js\""
   },
   "keywords": [],
   "author": "Syed Ibrahim Ali",
@@ -22,7 +23,11 @@
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^9.0.0",
     "multer": "^2.1.1",
-    "nodemailer": "^7.0.11",
+    "nodemailer": "^10.6.4",
     "uuid": "^13.0.0"
+  },
+  "devDependencies": {
+    "mongodb-memory-server": "^11.4.0",
+    "supertest": "^7.3.2"
   }
 }

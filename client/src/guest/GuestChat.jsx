@@ -7,6 +7,9 @@ import {
   MAX_GUEST_MESSAGE_CHARS,
 } from "../redux/slices/guestSlice";
 import MarkdownContent from "../components/MarkdownContent";
+import SourceList from "../components/SourceList";
+import TurnstileWidget from "../components/TurnstileWidget";
+import { TURNSTILE_SITE_KEY } from "../utils/turnstile";
 import ChatWaitIndicator from "../components/ChatWaitIndicator";
 import { toggleTheme as toggleThemeAction } from "../redux/slices/themeSlice";
 import BrandMark from "../components/BrandMark";
@@ -54,6 +57,7 @@ const GuestMessage = memo(({ message, onRegister }) => {
           {!isUser ? (
             <div className="text-sm md:text-base wrap-break-word min-w-0">
               <MarkdownContent content={message.content} />
+              {message.answered !== false && <SourceList sources={message.sources} />}
             </div>
           ) : (
             <p className="text-sm md:text-base wrap-break-word whitespace-pre-wrap">{message.content}</p>
@@ -78,21 +82,26 @@ GuestMessage.displayName = "GuestMessage";
 
 // The guest input box. Its text lives here, so keystrokes only re-render
 // this component. onSend(text) -> Promise<{ restore?: boolean }>.
-const GuestComposer = memo(({ busy, onSend, onRegister }) => {
+// `awaitingCheck`: the security check above isn't done yet.
+const GuestComposer = memo(({ busy, awaitingCheck, onSend, onRegister }) => {
   const [inputMessage, setInputMessage] = useState("");
 
   const submit = async (e) => {
     e.preventDefault();
     const text = inputMessage.trim();
-    if (!text || busy) return;
+    if (!text || busy || awaitingCheck) return;
     setInputMessage("");
     const result = await onSend(text);
     // Give the question back so the user can retry without retyping it.
     if (result?.restore) setInputMessage((current) => current || text);
   };
 
-  const blocked = busy || !inputMessage.trim();
-  const sendLabel = busy ? "Wait for UniAssist to finish replying" : "Send message";
+  const blocked = busy || awaitingCheck || !inputMessage.trim();
+  const sendLabel = busy
+    ? "Wait for UniAssist to finish replying"
+    : awaitingCheck
+      ? "Complete the security check first"
+      : "Send message";
   return (
     <form
       onSubmit={submit}
@@ -157,6 +166,23 @@ const GuestChat = () => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const busyRef = useRef(false);
 
+  // Cloudflare Turnstile (only with VITE_TURNSTILE_SITE_KEY): the server
+  // checks it once per guest session, so the widget shows until a message
+  // has gone through. A rejected or used-up token remounts it (new key).
+  const [captchaToken, setCaptchaToken] = useState(null);
+  const [humanChecked, setHumanChecked] = useState(false);
+  const [captchaKey, setCaptchaKey] = useState(0);
+  const needsCheck = Boolean(TURNSTILE_SITE_KEY) && !humanChecked;
+  const checkRef = useRef({ needsCheck, captchaToken });
+  useEffect(() => {
+    checkRef.current = { needsCheck, captchaToken };
+  }, [needsCheck, captchaToken]);
+  const freshCheck = useCallback(() => {
+    setHumanChecked(false);
+    setCaptchaToken(null);
+    setCaptchaKey((k) => k + 1);
+  }, []);
+
   const toggleTheme = () => {
     dispatch(toggleThemeAction());
   };
@@ -173,13 +199,25 @@ const GuestChat = () => {
   const handleSend = useCallback(
     async (text) => {
       if (busyRef.current) return { restore: true };
+      const check = checkRef.current;
+      if (check.needsCheck && !check.captchaToken) {
+        toast.error("Please complete the security check first.");
+        return { restore: true };
+      }
       busyRef.current = true;
       setPendingSince(Date.now());
+      const turnstileToken = check.needsCheck ? check.captchaToken : undefined;
       try {
-        const result = await dispatch(sendGuestMessage({ message: text })).unwrap();
+        const result = await dispatch(sendGuestMessage({ message: text, turnstileToken })).unwrap();
         if (!result.success) {
           toast.error(result.message || "Failed to send message");
+          // The token may have been spent (or the session expired): get a new one.
+          if (result.captchaRequired || turnstileToken) freshCheck();
           return { restore: true };
+        }
+        if (turnstileToken) {
+          setHumanChecked(true);
+          setCaptchaToken(null);
         }
         return {};
       } catch (error) {
@@ -191,7 +229,7 @@ const GuestChat = () => {
         setPendingSince(null);
       }
     },
-    [dispatch]
+    [dispatch, freshCheck]
   );
 
   const handleSuggestedTopic = (topic) => {
@@ -201,6 +239,8 @@ const GuestChat = () => {
 
   const handleClearChat = () => {
     dispatch(clearGuestSession());
+    // A new session needs the security check again.
+    if (TURNSTILE_SITE_KEY) freshCheck();
     toast.success("Chat cleared. Start a new conversation.");
   };
 
@@ -505,7 +545,17 @@ const GuestChat = () => {
 
           {/* Input Area */}
           <div className="w-full max-w-4xl mx-auto px-4 md:px-6">
-          <GuestComposer busy={isLoading} onSend={handleSend} onRegister={goRegister} />
+          {needsCheck && (
+            <div className="flex justify-center mb-2">
+              <TurnstileWidget key={captchaKey} theme={theme} onToken={setCaptchaToken} />
+            </div>
+          )}
+          <GuestComposer
+            busy={isLoading}
+            awaitingCheck={needsCheck && !captchaToken}
+            onSend={handleSend}
+            onRegister={goRegister}
+          />
           </div>
         </div>
       </div>

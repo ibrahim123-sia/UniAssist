@@ -15,3 +15,8 @@ data/urls.txt
 *.log
 Dockerfile
 .dockerignore
+tests
+eval
+pytest.ini
+requirements-dev.txt
+.pytest_cache

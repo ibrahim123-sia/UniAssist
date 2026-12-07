@@ -3,9 +3,12 @@ import axios from "../../utils/axios";
 
 export const MAX_GUEST_MESSAGE_CHARS = 2000;
 
+// `turnstileToken`: the security check's token (only while the session
+// hasn't passed it yet; see GuestChat). A `captchaRequired` failure means the
+// check has to be done (again) before sending.
 export const sendGuestMessage = createAsyncThunk(
   "guest/sendMessage",
-  async ({ message }, { getState }) => {
+  async ({ message, turnstileToken }, { getState }) => {
     try {
       if (!message || message.trim().length === 0) {
         return { success: false, message: "Message cannot be empty" };
@@ -23,6 +26,7 @@ export const sendGuestMessage = createAsyncThunk(
       const sessionId = getState().guest.guestSessionId;
       const body = { message: message.trim() };
       if (sessionId) body.sessionId = sessionId;
+      if (turnstileToken) body.turnstileToken = turnstileToken;
 
       const { data } = await axios.post("/api/guest/chat", body);
 
@@ -43,7 +47,7 @@ export const sendGuestMessage = createAsyncThunk(
       if (error.response?.status === 429 && !error.response?.data?.message) {
         message = "Too many messages. Please wait a moment.";
       } else if (error.code === "ERR_NETWORK") message = "Network error";
-      return { success: false, message };
+      return { success: false, message, captchaRequired: Boolean(error.response?.data?.captchaRequired) };
     }
   }
 );
@@ -131,6 +135,10 @@ const guestSlice = createSlice({
             // false → the bot had no answer; the UI suggests registering.
             ...(typeof action.payload.answered === "boolean" && {
               answered: action.payload.answered,
+            }),
+            // Knowledge-base pages behind an answered reply ("Sources (n)").
+            ...(Array.isArray(action.payload.reply.sources) && {
+              sources: action.payload.reply.sources,
             }),
           },
         ];

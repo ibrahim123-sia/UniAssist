@@ -1,26 +1,11 @@
-import express from "express";
+// Loads server/.env BEFORE any other module reads process.env (app.js and the
+// services it imports read some settings at import time).
 import "dotenv/config";
-import cors from "cors";
 import connectDB from "./config/db.js";
-import { UPLOAD_ROOT } from "./middlewares/upload.js";
-import userRouter from "./routes/userRoutes.js";
-import chatRouter from "./routes/chatRoutes.js";
-import messageRouter from "./routes/messageRoutes.js";
-import guestChatRoutes from "./routes/guestChatRoutes.js";
-import issueRouter from "./routes/issueRoutes.js";
-import departmentRouter from "./routes/departmentRoutes.js";
-import notificationRouter from "./routes/notificationRoutes.js";
-import adminRouter from "./routes/adminRoutes.js";
-import listingRouter from "./routes/listingRoutes.js";
-import questionRouter from "./routes/questionRoutes.js";
-import careerRouter from "./routes/careerRoutes.js";
-import publicRouter from "./routes/publicRoutes.js";
-import applicationRouter from "./routes/applicationRoutes.js";
-import assistantRouter from "./routes/assistantRoutes.js";
+import { createApp } from "./app.js";
 import { startSchedulers } from "./services/scheduler.js";
 import { backfillListingInsights } from "./services/listingBackfill.js";
 import { logEmailStatus } from "./services/mailer.js";
-import { serveUploadFromRemote } from "./services/fileStore.js";
 
 // Fail fast on missing config instead of failing on the first request.
 // Email is NOT required here: the admin sets the university's account in
@@ -32,7 +17,7 @@ if (missingEnv.length) {
   process.exit(1);
 }
 
-const app = express();
+const app = createApp();
 await connectDB();
 // Logs whether email works (and from where) — never blocks or crashes startup.
 logEmailStatus();
@@ -41,67 +26,6 @@ logEmailStatus();
 startSchedulers();
 // Skills / scholarship criteria for listings saved before they existed.
 backfillListingInsights().catch((error) => console.warn("Listing backfill failed:", error.message));
-
-// Behind a reverse proxy (TRUST_PROXY=1) req.ip must come from
-// X-Forwarded-For, or every visitor shares the proxy's IP in rate limits.
-if (process.env.TRUST_PROXY) app.set("trust proxy", Number(process.env.TRUST_PROXY) || process.env.TRUST_PROXY);
-
-// Any web front end (local, LAN IP, preview or production URL) may call the
-// API. Safe because sign-in uses the Authorization header, not cookies: another
-// site can't read a user's token. CLIENT_URL is still used for email links.
-app.use(cors());
-
-app.use((req, res, next) => {
-  res.set("X-Content-Type-Options", "nosniff");
-  next();
-});
-
-// Small default body limit. The voice routes (base64 audio) skip it here and
-// apply their own larger parser in messageRoutes.js.
-const AUDIO_ROUTES = new Set(["/api/message/voice", "/api/message/transcribe"]);
-const defaultJson = express.json({ limit: "100kb" });
-app.use((req, res, next) => (AUDIO_ROUTES.has(req.path) ? next() : defaultJson(req, res, next)));
-app.use(express.urlencoded({ limit: "100kb", extended: true }));
-
-// Uploaded files: random UUID names with an extension derived from an
-// allow-listed MIME type (PDF / images only), served with nosniff. A file
-// that isn't on this disk (fresh container) is read from R2 when configured.
-app.use(`/${UPLOAD_ROOT}`, express.static(UPLOAD_ROOT), serveUploadFromRemote);
-
-// Routes
-app.get("/", (req, res) => res.send("UniAssist Server is Live"));
-app.use("/api/user", userRouter);
-app.use("/api/chat", chatRouter);
-app.use("/api/message", messageRouter);
-app.use("/api/guest", guestChatRoutes);
-app.use("/api/issue", issueRouter);
-app.use("/api/department", departmentRouter);
-app.use("/api/notification", notificationRouter);
-app.use("/api/admin", adminRouter);
-app.use("/api/listings", listingRouter);
-app.use("/api/question", questionRouter);
-app.use("/api/career", careerRouter);
-app.use("/api/public", publicRouter);
-app.use("/api/applications", applicationRouter);
-app.use("/api/assistant", assistantRouter);
-
-app.use((req, res) => {
-  res.status(404).json({ success: false, message: "Not found" });
-});
-
-// Last-resort handler: malformed JSON, oversized bodies and anything a
-// controller didn't catch get a JSON error instead of an HTML stack trace.
-app.use((err, req, res, next) => {
-  if (res.headersSent) return next(err);
-  const status = err.status || err.statusCode || 500;
-  if (status >= 500) console.error("Unhandled error:", err);
-  const message =
-    err.type === "entity.too.large" ? "Request body too large"
-    : status === 400 ? "Bad request"
-    : status < 500 ? err.message
-    : "Server error";
-  res.status(status).json({ success: false, message });
-});
 
 const PORT = process.env.PORT || 3000;
 

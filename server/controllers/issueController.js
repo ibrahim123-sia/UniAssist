@@ -6,7 +6,7 @@ import Chat from "../models/Chat.js";
 import { notify } from "../services/notify.js";
 import { suggestDepartment, forgetDepartmentTitles } from "../services/departmentSuggestion.js";
 import { withKeyLock } from "../utils/keyedLock.js";
-import { deleteUpload } from "../services/fileStore.js";
+import { deleteUpload, sendPrivateUpload } from "../services/fileStore.js";
 import { staffDraftReply } from "../services/pythonClient.js";
 
 const cleanupFiles = (files) => {
@@ -43,6 +43,37 @@ const buildAttachmentRecords = (files) => {
     size: f.size,
     url: `/uploads/issues/${f.filename}`,
   }));
+};
+
+// Stored attachment names: a UUID plus an extension from the upload allow-list.
+const ATTACHMENT_NAME = /^[A-Za-z0-9-]{1,64}\.(?:jpg|png|gif|webp|pdf)$/;
+
+// GET /uploads/issues/:file (protect)
+//   An issue attachment, for the student who filed the issue, staff of its
+//   department and admins only. Clients fetch it with the Authorization
+//   header (blob URL); it is never cached.
+export const serveIssueAttachment = async (req, res) => {
+  try {
+    const filename = String(req.params.file || "");
+    if (!ATTACHMENT_NAME.test(filename)) {
+      return res.status(404).json({ success: false, message: "File not found" });
+    }
+    const issue = await Issue.findOne({ "attachments.filename": filename }).select(
+      "studentId department attachments"
+    );
+    if (!issue) return res.status(404).json({ success: false, message: "File not found" });
+    const user = req.user;
+    const allowed =
+      user.role === "admin" ||
+      issue.studentId.toString() === user._id.toString() ||
+      (user.role === "staff" && !!user.department && issue.department.toString() === user.department.toString());
+    if (!allowed) return res.status(403).json({ success: false, message: "Access denied" });
+    const attachment = issue.attachments.find((a) => a.filename === filename);
+    await sendPrivateUpload(req, res, `uploads/issues/${filename}`, attachment?.mimeType);
+  } catch (error) {
+    console.error("serveIssueAttachment error:", error);
+    if (!res.headersSent) res.status(500).json({ success: false, message: "Failed to load the file" });
+  }
 };
 
 // In-app + email to every active staff member of the issue's department.

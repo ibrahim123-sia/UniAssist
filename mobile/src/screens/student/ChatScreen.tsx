@@ -21,6 +21,7 @@ import { FilterChip } from "../../components/FilterChip";
 import { TypingIndicator } from "../../components/TypingIndicator";
 import { AiAvatar } from "../../components/AiAvatar";
 import { ComplaintSheet, type ComplaintResult } from "../../components/ComplaintSheet";
+import { SourceList } from "../../components/SourceList";
 import { fetchMyIssues } from "../../redux/slices/issueSlice";
 import type { AppDispatch, RootState } from "../../redux/store";
 
@@ -294,6 +295,7 @@ export default function ChatScreen({ route, navigation }: any) {
                   </Text>
                 ) : null}
                 <Text selectable style={{ color: mine ? C.onPrimary : C.aiBubbleText, fontSize: 15, lineHeight: 22 }}>{item.content}</Text>
+                {!mine && item.answered !== false ? <SourceList sources={item.sources} /> : null}
                 {escalated ? (
                   <Text style={{
                     color: C.muted, fontSize: 12, fontStyle: "italic", marginTop: 8, paddingTop: 8,

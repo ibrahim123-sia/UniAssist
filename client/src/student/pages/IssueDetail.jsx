@@ -13,12 +13,11 @@ import {
 import StarRating from "../../components/StarRating";
 import { statusStyle } from "../../utils/issues";
 import { C } from "../../theme/palette";
+import { openProtectedFile } from "../../utils/protectedFile";
 
 const MAX_REPLY_CHARS = 5000;
 const MAX_FEEDBACK_CHARS = 1000;
 const RATABLE_STATUSES = ["Resolved", "Closed"];
-
-const SERVER_URL = import.meta.env.VITE_SERVER_URL || "http://localhost:3000";
 
 const IssueDetail = () => {
   const { id } = useParams();
@@ -31,6 +30,7 @@ const IssueDetail = () => {
   const issueError = useSelector((s) =>
     s.issue.issueError?.id === id ? s.issue.issueError : null
   );
+  const token = useSelector((s) => s.auth.token);
   const [reply, setReply] = useState("");
   const [sending, setSending] = useState(false);
   const [rating, setRating] = useState(0);
@@ -153,11 +153,13 @@ const IssueDetail = () => {
               </div>
               <div className="flex flex-wrap gap-2">
                 {issue.attachments.map((a, i) => (
-                  <a
+                  <button
                     key={i}
-                    href={`${SERVER_URL}${a.url}`}
-                    target="_blank"
-                    rel="noreferrer"
+                    type="button"
+                    // Attachments need the sign-in token: fetched, then opened.
+                    onClick={() =>
+                      openProtectedFile(a.url, token).catch(() => toast.error("Couldn't open the attachment"))
+                    }
                     className="inline-flex items-center gap-2 px-3 py-1.5 rounded-control border border-border-strong text-sm text-label bg-surface-muted hover:bg-nav-hover focus-ring"
                   >
                     {a.mimeType === "application/pdf" ? (
@@ -166,7 +168,7 @@ const IssueDetail = () => {
                       <ImageIcon className="w-4 h-4" />
                     )}
                     {a.originalName}
-                  </a>
+                  </button>
                 ))}
               </div>
             </div>

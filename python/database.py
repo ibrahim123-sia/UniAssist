@@ -26,7 +26,6 @@ import json           # For loading and parsing chunks and saving collection met
 import os             # For handling database and metadata file paths
 import threading      # Guards creation of the shared Chroma client
 import chromadb       # The vector database client library for similarity search
-from sentence_transformers import SentenceTransformer  # For generating text embeddings locally
 from tqdm import tqdm  # For displaying progress bars during database build
 
 import config         # Local application configuration parameters
@@ -84,6 +83,9 @@ def get_embedding_model():
     Returns:
         A SentenceTransformer model ready to encode text
     """
+    # Imported here, not at module level: it pulls in torch (seconds of
+    # import time, ~1 GB installed), and only the first embedding needs it.
+    from sentence_transformers import SentenceTransformer  # For generating text embeddings locally
     model = SentenceTransformer(config.EMBEDDING_MODEL)
     return model
 

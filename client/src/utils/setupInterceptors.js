@@ -1,6 +1,5 @@
 import toast from "react-hot-toast";
 import axios from "./axios";
-import pythonAxios from "./pythonAxios";
 import { logoutUser } from "../redux/slices/authSlice";
 
 // Endpoints whose 401/403 is an expected answer for the form that called
@@ -50,39 +49,5 @@ export const setupInterceptors = (store) => {
     return Promise.reject(error);
   };
 
-  // The AI service checks the same JWT, but a 401 from it doesn't prove the
-  // session is over — the two services may simply disagree on JWT_SECRET.
-  // Ask Node first: if Node still accepts the token, keep the user logged in
-  // and say what's wrong; if Node rejects it too, the axios interceptor
-  // above logs out as usual.
-  let confirming = null;
-  const onPythonError = (error) => {
-    const { response, config } = error;
-    const token = requestToken(config);
-    if (response?.status !== 401 || !token || token !== store.getState().auth.token) {
-      return onError(error);
-    }
-    if (!confirming) {
-      confirming = axios
-        .get("/api/user/get", { headers: { Authorization: token } })
-        .then(({ data }) => {
-          if (data?.success && token === store.getState().auth.token) {
-            toast.error(
-              "AI service rejected the request — check that JWT_SECRET matches in server/.env and python/.env",
-              { id: "python-auth", duration: 8000 }
-            );
-          }
-        })
-        .catch(() => {
-          // Node's own 401 already triggered the logout above.
-        })
-        .finally(() => {
-          confirming = null;
-        });
-    }
-    return Promise.reject(error);
-  };
-
   axios.interceptors.response.use((response) => response, onError);
-  pythonAxios.interceptors.response.use((response) => response, onPythonError);
 };

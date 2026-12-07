@@ -18,7 +18,7 @@ import {
   getStaffPerformance,
 } from "../controllers/adminIssueController.js";
 import { getSystemHealth } from "../controllers/adminHealthController.js";
-import { verifyAdmin, flagUser, runJobs } from "../controllers/internalController.js";
+import { flagUser, runJobs } from "../controllers/internalController.js";
 import {
   listAuditLogs,
   listLoginEvents,
@@ -26,6 +26,7 @@ import {
   getChatLog,
 } from "../controllers/adminLogController.js";
 import { auditAdminWrites } from "../middlewares/audit.js";
+import { kbProxy } from "../controllers/adminKbController.js";
 import { listingScrapeLimiter, emailTestLimiter } from "../middlewares/rateLimit.js";
 import { listingPosterUpload, handleUploadError, documentUpload, handleDocumentUploadError } from "../middlewares/upload.js";
 import {
@@ -67,14 +68,28 @@ import {
 
 const router = express.Router();
 
-// Internal Python<->Node bridge. flag-user uses INTERNAL_SECRET only (no JWT).
-// verify-admin requires the JWT to be valid AND role=admin AND internal secret.
+// Internal Python<->Node bridge: INTERNAL_SECRET only (no JWT).
 router.post("/internal/flag-user", flagUser);
 router.post("/internal/run-jobs", runJobs);
-router.get("/internal/verify-admin", protect, verifyAdmin);
 
 router.use(protect, requireRole("admin"));
 router.use(auditAdminWrites);
+
+// Knowledge-base manager (Data page) → the AI service. Covers Python's
+// /chunks, /chunks/{id}, /documents, /kb/ingest-url, /kb/jobs, /kb/jobs/{id}
+// and /kb/sources.
+const chunkPath = (req) => `/chunks/${encodeURIComponent(req.params.id)}`;
+router.get("/kb/chunks", kbProxy("/chunks"));
+router.post("/kb/chunks", kbProxy("/chunks"));
+router.get("/kb/chunks/:id", kbProxy(chunkPath));
+router.patch("/kb/chunks/:id", kbProxy(chunkPath));
+router.delete("/kb/chunks/:id", kbProxy(chunkPath));
+router.post("/kb/documents", kbProxy("/documents", { multipart: true }));
+router.post("/kb/ingest-url", kbProxy("/kb/ingest-url"));
+router.get("/kb/jobs", kbProxy("/kb/jobs"));
+router.get("/kb/jobs/:jobId", kbProxy((req) => `/kb/jobs/${encodeURIComponent(req.params.jobId)}`));
+router.get("/kb/sources", kbProxy("/kb/sources"));
+router.delete("/kb/sources", kbProxy("/kb/sources"));
 
 router.get("/stats", getAdminStats);
 router.get("/health", getSystemHealth);

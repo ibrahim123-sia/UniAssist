@@ -23,7 +23,9 @@ const MIN_AUDIO_BYTES = 1024;
 const HISTORY_TURN_LIMIT = 6;
 const HISTORY_ITEM_CHARS = 2000;
 
-const internalHeaders = () =>
+// Sent on every call, /health included: on Cloudflare the Worker only lets
+// requests carrying the secret through to the AI service.
+export const internalHeaders = () =>
   process.env.INTERNAL_SECRET ? { "X-Internal-Secret": process.env.INTERNAL_SECRET } : {};
 
 // Trimmed role/content history from stored messages, oldest → newest.
@@ -35,9 +37,31 @@ export function buildHistoryPayload(messages) {
     .map((m) => ({ role: m.role, content: String(m.content).slice(0, HISTORY_ITEM_CHARS) }));
 }
 
+const MAX_SOURCES = 3;
+const MAX_SOURCE_TITLE_CHARS = 200;
+const MAX_SOURCE_URL_CHARS = 2048;
+
+// Python's `sources` → at most 3 `{ title, url }` (url: http(s) only, else
+// null; clients link it). Anything malformed is dropped → undefined when none.
+export function cleanSources(raw) {
+  if (!Array.isArray(raw)) return undefined;
+  const sources = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const rawUrl = typeof item.url === "string" ? item.url.trim() : "";
+    const url = /^https?:\/\//i.test(rawUrl) && rawUrl.length <= MAX_SOURCE_URL_CHARS ? rawUrl : null;
+    const title = (typeof item.title === "string" ? item.title.trim() : "").slice(0, MAX_SOURCE_TITLE_CHARS) || url;
+    if (!title) continue;
+    sources.push({ title, url });
+    if (sources.length === MAX_SOURCES) break;
+  }
+  return sources.length ? sources : undefined;
+}
+
 // `userId` / `chatId` let Python flag abusive logged-in users. Guests must NOT
 // pass a userId — their session id is client-controlled.
-// Returns `{ answer, answered, flagged }`; throws when Python is down.
+// Returns `{ answer, answered, flagged, sources }` (sources only on answered
+// replies, else undefined); throws when Python is down.
 export async function askPython(question, { userId, chatId, history } = {}) {
   const response = await fetch(`${PYTHON_BACKEND_URL}/ask`, {
     method: "POST",
@@ -55,11 +79,13 @@ export async function askPython(question, { userId, chatId, history } = {}) {
     throw new Error(`Python backend responded with status: ${response.status}`);
   }
   const data = await response.json();
+  // Older Python builds don't send `answered` — treat that as answered.
+  const answered = data.answered === undefined ? true : Boolean(data.answered);
   return {
     answer: data.answer || "No response from Python backend",
-    // Older Python builds don't send `answered` — treat that as answered.
-    answered: data.answered === undefined ? true : Boolean(data.answered),
+    answered,
     flagged: Boolean(data.flagged),
+    sources: answered ? cleanSources(data.sources) : undefined,
   };
 }
 
@@ -241,6 +267,7 @@ export async function pythonHealthReport() {
   const started = Date.now();
   try {
     const response = await fetch(`${PYTHON_BACKEND_URL}/health`, {
+      headers: internalHeaders(),
       signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS),
     });
     const latencyMs = Date.now() - started;
@@ -326,6 +353,7 @@ export async function transcribeWithPython(buffer, extension) {
 export async function pythonIsHealthy() {
   try {
     const response = await fetch(`${PYTHON_BACKEND_URL}/health`, {
+      headers: internalHeaders(),
       signal: AbortSignal.timeout(5000),
     });
     return response.ok;

@@ -118,6 +118,8 @@ const issueSchema = new mongoose.Schema(
 
 // Duplicate check for complaints registered from the same chat.
 issueSchema.index({ studentId: 1, chatId: 1 });
+// Access check when an attachment is opened (GET /uploads/issues/:file).
+issueSchema.index({ "attachments.filename": 1 });
 
 const Issue = mongoose.model("Issue", issueSchema);
 

@@ -12,7 +12,8 @@ HEALTH:
 
 INTERNAL ENDPOINTS (require X-Internal-Secret, sent only by the Node server):
   POST /ask               — RAG question/answer (used by Node + chat);
-                            `answered: false` marks a question the bot couldn't answer
+                            `answered: false` marks a question the bot couldn't answer;
+                            `sources: [{title, url|null}]` (max 3) on answered replies
   POST /transcribe        — local Whisper speech-to-text
   POST /moderation/check  — profanity check
   POST /language/detect   — language classifier
@@ -23,7 +24,7 @@ INTERNAL ENDPOINTS (require X-Internal-Secret, sent only by the Node server):
   DELETE /kb/qa/{id}      — remove one such qa_ chunk ({deleted: bool})
   POST /questions/cluster — group similar unanswered questions (embeddings only)
 
-ADMIN ENDPOINTS (require valid admin JWT — called by the admin browser directly):
+ADMIN ENDPOINTS (internal secret + X-Admin-Id — called via the Node /api/admin/kb proxy):
   GET    /chunks                — list chunks (paginated)
                                    (read-only endpoints never create chroma_db:
                                    a missing KB reads as empty)
@@ -37,6 +38,9 @@ ADMIN ENDPOINTS (require valid admin JWT — called by the admin browser directl
   GET    /kb/jobs/{job_id}      — one ingest job's progress
   GET    /kb/sources            — admin-ingested URLs with chunk counts
   DELETE /kb/sources?url=...    — remove one ingested URL's chunks
+
+API DOCS:
+  /docs, /redoc and /openapi.json are disabled unless ENABLE_API_DOCS=true.
 
 URL SAFETY:
   Every admin-supplied URL is fetched through url_safety.py (http/https
@@ -68,10 +72,8 @@ import tempfile       # For creating temporary files during audio transcription
 from contextlib import asynccontextmanager  # App startup/shutdown hooks (KB snapshot restore/flush)
 from typing import Optional, List, Literal  # For type hinting in API request models
 
-import jwt            # For verifying and decoding JWT tokens from the Node server
 import requests       # For sending HTTP requests and triggering Node admin webhooks
 from fastapi import FastAPI, HTTPException, Header, UploadFile, File, Form, Query, Depends  # FastAPI web framework components
-from fastapi.middleware.cors import CORSMiddleware  # CORS support for frontend API requests
 from pydantic import BaseModel, Field  # For defining and validating request/response schemas
 import uvicorn        # ASGI server to run the FastAPI app
 from dotenv import load_dotenv  # For loading variables from .env into environment
@@ -120,10 +122,15 @@ async def lifespan(_app):
     kb_snapshot.flush()
 
 
+# /docs, /redoc and /openapi.json map out every internal/admin endpoint, so
+# they are only served when ENABLE_API_DOCS=true (local development).
+_DOCS_KWARGS = {} if config.ENABLE_API_DOCS else {"docs_url": None, "redoc_url": None, "openapi_url": None}
+
 app = FastAPI(
     title="UniAssist RAG + Admin API",
     description="RAG endpoint for students; admin CRUD for the vector store.",
     lifespan=lifespan,
+    **_DOCS_KWARGS,
 )
 
 # Requests that change the knowledge base (ChromaDB): a successful one marks
@@ -142,18 +149,11 @@ async def track_kb_writes(request, call_next):
         kb_snapshot.mark_dirty()
     return response
 
-# CORS — any front-end URL may call the API. Auth is a header token, not a
-# cookie, so credentials (cookies) are not allowed cross-site.
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=False,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# No CORS middleware: browsers never call this service. Every request comes
+# from the Node server (internal secret), so cross-site browser calls are
+# refused by default.
 
 
-JWT_SECRET = os.getenv("JWT_SECRET")
 NODE_INTERNAL_URL = os.getenv("NODE_INTERNAL_URL", "http://localhost:3000")
 INTERNAL_SECRET = os.getenv("INTERNAL_SECRET")
 
@@ -195,61 +195,21 @@ def require_internal_secret(
         raise HTTPException(status_code=401, detail="Invalid internal credentials")
 
 
-def verify_admin(authorization: Optional[str] = Header(default=None)) -> dict:
+def require_admin_via_node(
+    x_internal_secret: Optional[str] = Header(default=None),
+    x_admin_id: Optional[str] = Header(default=None),
+) -> str:
+    """Knowledge-base admin endpoints (/chunks, /documents, /kb/*).
+
+    Browsers never call these directly: Node's /api/admin/kb/* proxy checks
+    the admin's sign-in and role, writes the audit log, then forwards with
+    the internal secret and the admin's id. So this service never needs
+    JWT_SECRET and can't mint or read sign-in tokens.
     """
-    Decode the JWT issued by the Node server and ensure the user is an admin.
-
-    The Node server signs `{ id }` and stores role on the user document.
-    Python only knows the secret — it trusts the role claim if one is signed in,
-    otherwise it calls back to Node to verify the role.
-
-    For now, we accept JWTs that carry the user id and call Node to confirm
-    role. This avoids embedding role into JWTs (which would require Node changes).
-    """
-    if not JWT_SECRET:
-        raise HTTPException(status_code=500, detail="Python JWT_SECRET not configured")
-    if not authorization:
-        raise HTTPException(status_code=401, detail="Missing Authorization header")
-
-    token = authorization.replace("Bearer ", "").strip()
-    try:
-        payload = jwt.decode(token, JWT_SECRET, algorithms=["HS256"])
-    except jwt.PyJWTError as exc:
-        raise HTTPException(status_code=401, detail=f"Invalid token: {exc}")
-
-    user_id = payload.get("id")
-    if not user_id:
-        raise HTTPException(status_code=401, detail="Token missing user id")
-
-    # Verify admin role via Node (single round-trip; result is cheap to compute)
-    try:
-        resp = requests.get(
-            f"{NODE_INTERNAL_URL}/api/admin/internal/verify-admin",
-            headers={
-                "Authorization": token,
-                "x-internal-secret": INTERNAL_SECRET or "",
-            },
-            timeout=5,
-        )
-    except requests.RequestException as exc:
-        raise HTTPException(status_code=502, detail=f"Cannot reach Node for auth: {exc}")
-
-    if resp.status_code != 200:
-        # Pass Node's verdict through: 401 means the session is invalid/expired
-        # (client should re-login), 403 means logged in but not an admin (or
-        # the two servers' INTERNAL_SECRET values don't match). Collapsing both
-        # into "Not an admin user" made expired sessions look like a role bug.
-        try:
-            node_msg = (resp.json() or {}).get("message")
-        except ValueError:
-            node_msg = None
-        if resp.status_code == 401:
-            raise HTTPException(status_code=401, detail=node_msg or "Session invalid or expired — please log in again")
-        if resp.status_code == 403:
-            raise HTTPException(status_code=403, detail=node_msg or "Not an admin user")
-        raise HTTPException(status_code=502, detail=f"Admin verification failed (Node returned {resp.status_code})")
-
-    return {"id": user_id, **(resp.json().get("user") or {})}
+    require_internal_secret(x_internal_secret)
+    if not x_admin_id or not _OBJECT_ID_RE.fullmatch(x_admin_id):
+        raise HTTPException(status_code=400, detail="Missing admin id")
+    return x_admin_id
 
 
 # =============================================================
@@ -271,15 +231,26 @@ class QuestionRequest(BaseModel):
     history: Optional[List[HistoryMessage]] = Field(default=None, max_length=MAX_HISTORY_ITEMS)
 
 
+class Source(BaseModel):
+    # Page title (website chunks) or the admin/document label; url is null
+    # for admin Q&A, uploaded documents and hand-added chunks.
+    title: str
+    url: Optional[str] = None
+
+
 class AnswerResponse(BaseModel):
     answer: str
-    # False when the bot could not answer (empty retrieval, the no-info
-    # fallback, or a moderated message). Node files unflagged unanswered
-    # questions for the admin's "Unanswered Questions" tab.
+    # False when the bot could not answer (nothing relevant retrieved, the
+    # no-info fallback, or a moderated message). Node files unflagged
+    # unanswered questions for the admin's "Unanswered Questions" tab.
     answered: bool = True
     flagged: bool = False
     matches: Optional[List[str]] = None
     language: Optional[str] = None
+    # Up to 3 distinct pages/entries the answer was drawn from, for the UI
+    # to show under the reply (the answer text itself never cites). Only
+    # for answered replies; null otherwise.
+    sources: Optional[List[Source]] = None
 
 
 class ChunkBody(BaseModel):
@@ -393,7 +364,7 @@ def ask_question(request: QuestionRequest):
     try:
         # Guests send no user_id; they get "log in to register a complaint"
         # instead of a pointer to a button they don't have.
-        answer, answered = rag.ask_detailed(
+        answer, answered, sources = rag.ask_detailed(
             request.question, language=lang, history=history_payload, guest=not request.user_id,
         )
     except rag.LLMUnavailableError as exc:
@@ -401,7 +372,13 @@ def ask_question(request: QuestionRequest):
         # friendly fallback, so provider error text never reaches a student.
         print(f"  /ask LLM unavailable: {exc}")
         raise HTTPException(status_code=503, detail="LLM unavailable")
-    return AnswerResponse(answer=answer, answered=answered, flagged=False, language=detected["language"])
+    return AnswerResponse(
+        answer=answer,
+        answered=answered,
+        flagged=False,
+        language=detected["language"],
+        sources=(sources or None) if answered else None,
+    )
 
 
 @app.post("/moderation/check", dependencies=[Depends(require_internal_secret)])
@@ -503,14 +480,12 @@ def _get_embedding_model():
     return rag.get_embedding_model()
 
 
-@app.get("/chunks")
+@app.get("/chunks", dependencies=[Depends(require_admin_via_node)])
 def list_chunks(
     limit: int = Query(25, ge=1, le=100),
     offset: int = Query(0, ge=0),
     search: Optional[str] = None,
-    authorization: Optional[str] = Header(default=None),
 ):
-    verify_admin(authorization)
     return _list_chunks_impl(limit, offset, search)
 
 
@@ -543,9 +518,8 @@ def _list_chunks_impl(limit: int, offset: int, search: Optional[str]):
     return {"success": True, "items": sliced, "total": filtered_total}
 
 
-@app.get("/chunks/{chunk_id}")
-def get_chunk(chunk_id: str, authorization: Optional[str] = Header(default=None)):
-    verify_admin(authorization)
+@app.get("/chunks/{chunk_id}", dependencies=[Depends(require_admin_via_node)])
+def get_chunk(chunk_id: str):
     col = _existing_collection()
     res = col.get(ids=[chunk_id], include=["documents", "metadatas"]) if col is not None else {}
     if not res.get("ids"):
@@ -560,9 +534,8 @@ def get_chunk(chunk_id: str, authorization: Optional[str] = Header(default=None)
     }
 
 
-@app.post("/chunks")
-def add_chunk(body: ChunkBody, authorization: Optional[str] = Header(default=None)):
-    verify_admin(authorization)
+@app.post("/chunks", dependencies=[Depends(require_admin_via_node)])
+def add_chunk(body: ChunkBody):
     if not body.text or not body.text.strip():
         raise HTTPException(status_code=400, detail="text is required")
     col = _ensure_collection()
@@ -579,9 +552,8 @@ def add_chunk(body: ChunkBody, authorization: Optional[str] = Header(default=Non
     return {"success": True, "chunk": {"id": cid, "text": body.text, "source": body.source}}
 
 
-@app.patch("/chunks/{chunk_id}")
-def update_chunk(chunk_id: str, body: ChunkUpdate, authorization: Optional[str] = Header(default=None)):
-    verify_admin(authorization)
+@app.patch("/chunks/{chunk_id}", dependencies=[Depends(require_admin_via_node)])
+def update_chunk(chunk_id: str, body: ChunkUpdate):
     if not body.text or not body.text.strip():
         raise HTTPException(status_code=400, detail="text is required")
     col = _existing_collection()
@@ -607,9 +579,8 @@ def update_chunk(chunk_id: str, body: ChunkUpdate, authorization: Optional[str] 
     return {"success": True, "chunk": {"id": chunk_id, "text": body.text, "source": source}}
 
 
-@app.delete("/chunks/{chunk_id}")
-def delete_chunk(chunk_id: str, authorization: Optional[str] = Header(default=None)):
-    verify_admin(authorization)
+@app.delete("/chunks/{chunk_id}", dependencies=[Depends(require_admin_via_node)])
+def delete_chunk(chunk_id: str):
     col = _existing_collection()
     existing = col.get(ids=[chunk_id]) if col is not None else {}
     if not existing.get("ids"):
@@ -722,13 +693,11 @@ def _chunk_uploaded_document(filename: str, content: bytes) -> List[dict]:
     return chunk_elements(elements, page_title=os.path.splitext(os.path.basename(filename or ""))[0])
 
 
-@app.post("/documents")
+@app.post("/documents", dependencies=[Depends(require_admin_via_node)])
 def upload_document(
     file: UploadFile = File(...),
     source: Optional[str] = Form(None),
-    authorization: Optional[str] = Header(default=None),
 ):
-    verify_admin(authorization)
     content = _read_upload(file, MAX_DOCUMENT_BYTES, "Document")
     if not content:
         raise HTTPException(status_code=400, detail="Empty file")
@@ -926,7 +895,7 @@ def listings_extract_job_status(job_id: str):
 
 
 # =============================================================
-# KNOWLEDGE BASE — admin URL ingestion (admin JWT) + Q&A (internal)
+# KNOWLEDGE BASE — admin URL ingestion (via Node proxy) + Q&A (internal)
 # =============================================================
 
 class KbIngestBody(BaseModel):
@@ -947,12 +916,11 @@ class KbQaBody(BaseModel):
 KB_QA_MAX_QUESTION_CHARS = 1000
 
 
-@app.post("/kb/ingest-url", status_code=202)
-def kb_ingest_url(body: KbIngestBody, authorization: Optional[str] = Header(default=None)):
+@app.post("/kb/ingest-url", status_code=202, dependencies=[Depends(require_admin_via_node)])
+def kb_ingest_url(body: KbIngestBody):
     """Start a background job that scrapes a page (mode=page) or a whole
     site (mode=site, sitemap first, else same-host crawl) into the KB.
     Poll GET /kb/jobs/{jobId} for progress."""
-    verify_admin(authorization)
     if body.mode not in ("page", "site"):
         raise HTTPException(status_code=400, detail="mode must be 'page' or 'site'")
     try:
@@ -966,15 +934,13 @@ def kb_ingest_url(body: KbIngestBody, authorization: Optional[str] = Header(defa
     return {"jobId": job["jobId"], "status": job["status"]}
 
 
-@app.get("/kb/jobs")
-def kb_list_jobs(authorization: Optional[str] = Header(default=None)):
-    verify_admin(authorization)
+@app.get("/kb/jobs", dependencies=[Depends(require_admin_via_node)])
+def kb_list_jobs():
     return {"success": True, "jobs": kb_ingest.list_jobs()}
 
 
-@app.get("/kb/jobs/{job_id}")
-def kb_get_job(job_id: str, authorization: Optional[str] = Header(default=None)):
-    verify_admin(authorization)
+@app.get("/kb/jobs/{job_id}", dependencies=[Depends(require_admin_via_node)])
+def kb_get_job(job_id: str):
     job = kb_ingest.get_job(job_id)
     if not job:
         # Jobs are in memory: a Python restart forgets them.
@@ -982,19 +948,16 @@ def kb_get_job(job_id: str, authorization: Optional[str] = Header(default=None))
     return job
 
 
-@app.get("/kb/sources")
-def kb_list_sources(authorization: Optional[str] = Header(default=None)):
-    verify_admin(authorization)
+@app.get("/kb/sources", dependencies=[Depends(require_admin_via_node)])
+def kb_list_sources():
     sources = kb_ingest.list_sources()
     return {"success": True, "sources": sources, "total": len(sources)}
 
 
-@app.delete("/kb/sources")
+@app.delete("/kb/sources", dependencies=[Depends(require_admin_via_node)])
 def kb_delete_source(
     url: str = Query(..., min_length=1, max_length=2048),
-    authorization: Optional[str] = Header(default=None),
 ):
-    verify_admin(authorization)
     deleted = kb_ingest.delete_source(url)
     if not deleted:
         raise HTTPException(status_code=404, detail="No website chunks found for that URL")

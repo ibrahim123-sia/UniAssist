@@ -1,9 +1,11 @@
-import React from "react";
-import { View, Text, Pressable, Linking, Alert } from "react-native";
+import React, { useState } from "react";
+import { View, Text, Pressable, Alert, ActivityIndicator } from "react-native";
 import moment from "moment";
+import * as FileSystem from "expo-file-system";
+import * as Sharing from "expo-sharing";
 import { Paperclip, Star } from "lucide-react-native";
 import { useTheme } from "../hooks/useTheme";
-import { fileUrl } from "../api/client";
+import { fileUrl, getAuthToken } from "../api/client";
 import { Card } from "./Card";
 import { statusTone } from "./IssueCard";
 
@@ -20,22 +22,53 @@ export const StatusPill: React.FC<{ status: string }> = ({ status }) => {
   );
 };
 
-// Files are served by the Node server at SERVER_URL + attachment.url.
+// Attachments are served by the Node server at SERVER_URL + attachment.url,
+// but only with the sign-in token, which a browser link can't carry. So the
+// file is downloaded with it into the cache and handed to the system viewer
+// (share sheet: open in a PDF / image viewer, save, ...).
+const openAttachment = async (a: any) => {
+  const url = fileUrl(a.url);
+  if (!url) return;
+  if (!(await Sharing.isAvailableAsync())) {
+    Alert.alert("Can't open files here", "Open this issue on the website to view the attachment.");
+    return;
+  }
+  const name = /^[\w.-]{1,100}$/.test(a.filename || "") ? a.filename : `attachment-${Date.now()}`;
+  const target = `${FileSystem.cacheDirectory}${name}`;
+  const token = getAuthToken();
+  const res = await FileSystem.downloadAsync(url, target, { headers: token ? { Authorization: token } : {} });
+  if (res.status !== 200) {
+    FileSystem.deleteAsync(target, { idempotent: true }).catch(() => {});
+    throw new Error(res.status === 403 ? "You don't have access to this file." : "Couldn't download the file.");
+  }
+  await Sharing.shareAsync(res.uri, {
+    mimeType: a.mimeType,
+    dialogTitle: a.originalName || "Attachment",
+    UTI: a.mimeType === "application/pdf" ? "com.adobe.pdf" : "public.image",
+  });
+};
+
 export const Attachments: React.FC<{ items?: any[] }> = ({ items }) => {
   const { C } = useTheme();
+  const [opening, setOpening] = useState<number | null>(null);
   if (!items?.length) return null;
   return (
     <View style={{ marginTop: 12, gap: 6 }}>
       {items.map((a, i) => (
         <Pressable
           key={a.url || i}
+          disabled={opening !== null}
           onPress={() => {
-            const url = fileUrl(a.url);
-            if (url) Linking.openURL(url).catch(() => Alert.alert("Couldn't open the file"));
+            setOpening(i);
+            openAttachment(a)
+              .catch((e) => Alert.alert("Couldn't open the file", e?.message))
+              .finally(() => setOpening(null));
           }}
+          accessibilityRole="button"
+          accessibilityLabel={`Open ${a.originalName || "attachment"}`}
           style={{ flexDirection: "row", alignItems: "center", gap: 6 }}
         >
-          <Paperclip color={C.link} size={13} />
+          {opening === i ? <ActivityIndicator size="small" color={C.link} /> : <Paperclip color={C.link} size={13} />}
           <Text style={{ color: C.link, fontSize: 12, flex: 1 }} numberOfLines={1}>
             {a.originalName || a.filename}
             {a.size ? <Text style={{ color: C.muted }}> ({Math.round(a.size / 1024)} KB)</Text> : null}

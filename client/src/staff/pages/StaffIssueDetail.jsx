@@ -29,8 +29,8 @@ import OverdueBadge from "../../components/OverdueBadge";
 import StarRating from "../../components/StarRating";
 import { statusStyle } from "../../utils/issues";
 import { C } from "../../theme/palette";
+import { useProtectedFile } from "../../utils/protectedFile";
 
-const SERVER_URL = import.meta.env.VITE_SERVER_URL || "http://localhost:3000";
 const STATUSES = ["Pending", "In Progress", "Resolved", "Closed", "Rejected"];
 const POLL_MS = 20000;
 const MAX_REPLY_CHARS = 5000;
@@ -39,12 +39,13 @@ const isImage = (mt) => (mt || "").startsWith("image/");
 const isPdf = (mt) => mt === "application/pdf";
 
 // ---------------------------------------------------------------------------
-// Attachment preview modal — image lightbox + PDF iframe
+// Attachment preview modal — image lightbox + PDF iframe. Attachments need
+// the sign-in token, so the file is fetched as a blob first.
 // ---------------------------------------------------------------------------
 
-const AttachmentModal = ({ attachment, onClose }) => {
+const AttachmentModal = ({ attachment, token, onClose }) => {
+  const { src: url, error } = useProtectedFile(attachment?.url, token);
   if (!attachment) return null;
-  const url = `${SERVER_URL}${attachment.url}`;
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-overlay"
@@ -63,9 +64,12 @@ const AttachmentModal = ({ attachment, onClose }) => {
           </div>
           <div className="flex items-center gap-2">
             <a
-              href={url}
+              href={url || undefined}
               download={attachment.originalName}
-              className="p-2 rounded-control text-sm font-semibold inline-flex items-center gap-1 bg-surface border border-border-strong text-label hover:bg-nav-hover focus-ring transition-colors"
+              aria-disabled={!url}
+              className={`p-2 rounded-control text-sm font-semibold inline-flex items-center gap-1 bg-surface border border-border-strong text-label hover:bg-nav-hover focus-ring transition-colors ${
+                url ? "" : "opacity-50 pointer-events-none"
+              }`}
             >
               <Download className="w-4 h-4" /> Download
             </a>
@@ -79,7 +83,11 @@ const AttachmentModal = ({ attachment, onClose }) => {
           </div>
         </div>
         <div className="flex-1 overflow-auto flex items-center justify-center bg-surface-muted">
-          {isImage(attachment.mimeType) ? (
+          {error ? (
+            <div className="p-8 text-center text-sm text-muted">{error}</div>
+          ) : !url ? (
+            <div className="p-8 text-center text-sm text-muted">Loading…</div>
+          ) : isImage(attachment.mimeType) ? (
             <img src={url} alt={attachment.originalName} className="max-w-full max-h-[80vh] object-contain" />
           ) : isPdf(attachment.mimeType) ? (
             <iframe src={url} title={attachment.originalName} className="w-full h-[80vh] bg-surface" />
@@ -665,7 +673,7 @@ const StaffIssueDetail = () => {
         </form>
       </div>
 
-      <AttachmentModal attachment={previewAtt} onClose={() => setPreviewAtt(null)} />
+      <AttachmentModal attachment={previewAtt} token={token} onClose={() => setPreviewAtt(null)} />
     </div>
   );
 };

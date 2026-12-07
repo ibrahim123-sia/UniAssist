@@ -2,9 +2,13 @@ import { Container, getContainer } from "@cloudflare/containers";
 
 // UniAssist backend on Cloudflare: one Worker in front of two containers.
 //
-//   /uploads/*  → R2 bucket (files the API server stored there)
-//   /ai/*       → AiService container (python/, FastAPI) with /ai stripped
-//   everything  → ApiServer container (server/, Express)
+//   /uploads/issues/*  → ApiServer (private complaint attachments: it checks
+//                        the signed-in user before sending the file)
+//   /uploads/*         → R2 bucket (public files: avatars, event posters)
+//   /ai/*              → AiService container (python/, FastAPI) with /ai
+//                        stripped — only for the API server: requests must
+//                        carry the INTERNAL_SECRET header
+//   everything         → ApiServer container (server/, Express)
 //
 // The containers sleep when idle; the Cron Trigger below runs the API
 // server's background jobs (SLA escalation) on schedule.
@@ -16,8 +20,9 @@ const pick = (env, names) =>
     names.filter((n) => env[n] !== undefined && env[n] !== "").map((n) => [n, String(env[n])])
   );
 
+// JWT_SECRET is deliberately not shared: only the API server signs and checks
+// sign-in tokens; the AI service trusts the API server's INTERNAL_SECRET.
 const SHARED = [
-  "JWT_SECRET",
   "INTERNAL_SECRET",
   "R2_ACCOUNT_ID",
   "R2_ACCESS_KEY_ID",
@@ -39,13 +44,17 @@ export class ApiServer extends Container {
     this.envVars = {
       ...pick(env, [
         ...SHARED,
+        "JWT_SECRET",
         "MONGODB_URI",
         "CLIENT_URL",
+        "CORS_ALLOW_ORIGINS",
         "APP_URL",
         "EMAIL_USER",
         "EMAIL_PASS",
         "SETTINGS_SECRET",
         "ISSUE_SLA_HOURS",
+        "GUEST_DAILY_LIMIT",
+        "TURNSTILE_SECRET_KEY",
       ]),
       NODE_ENV: "production",
       PORT: "3000",
@@ -110,7 +119,14 @@ export class AiService extends Container {
         "GEMINI_MODEL",
         "CLOUD_LLM_ORDER",
         "WHISPER_MODEL",
+        // Workers AI (python/cloudflare_ai.py): CLOUDFLARE_AI_TOKEN is a secret.
+        "CLOUDFLARE_AI_TOKEN",
+        "CLOUDFLARE_AI_MODEL",
+        "CLOUDFLARE_DAILY_NEURON_BUDGET",
+        "CLOUDFLARE_MAX_TOKENS",
       ]),
+      // Same Cloudflare account as R2 unless set separately.
+      ...pick({ CLOUDFLARE_ACCOUNT_ID: env.CLOUDFLARE_ACCOUNT_ID || env.R2_ACCOUNT_ID }, ["CLOUDFLARE_ACCOUNT_ID"]),
       USE_LOCAL_LLM: "false",
       NODE_INTERNAL_URL: trimSlash(env.PUBLIC_URL),
     };
@@ -127,9 +143,18 @@ function withClientIp(request) {
   return headers;
 }
 
+// Complaint attachments are private: never served from R2 here, the API
+// server checks who is asking (and sends them with no-store).
+const isPrivateUpload = (key) => /^uploads\/+issues(\/|$)/i.test(key);
+
 async function serveUpload(request, env, url) {
-  const key = decodeURIComponent(url.pathname.slice(1)); // "uploads/issues/<file>"
-  if (key.includes("..")) return null;
+  let key;
+  try {
+    key = decodeURIComponent(url.pathname.slice(1)); // "uploads/listings/<file>"
+  } catch {
+    return null;
+  }
+  if (key.includes("..") || isPrivateUpload(key)) return null;
   const object = request.method === "HEAD" ? await env.UPLOADS.head(key) : await env.UPLOADS.get(key);
   if (!object) return null;
   const headers = new Headers();
@@ -140,6 +165,16 @@ async function serveUpload(request, env, url) {
   return new Response(request.method === "HEAD" ? null : object.body, { headers });
 }
 
+// Constant-time comparison of the x-internal-secret header.
+const encoder = new TextEncoder();
+function hasInternalSecret(request, env) {
+  const sent = request.headers.get("x-internal-secret");
+  if (!sent || !env.INTERNAL_SECRET) return false;
+  const a = encoder.encode(sent);
+  const b = encoder.encode(env.INTERNAL_SECRET);
+  return a.byteLength === b.byteLength && crypto.subtle.timingSafeEqual(a, b);
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -147,10 +182,16 @@ export default {
     if ((request.method === "GET" || request.method === "HEAD") && url.pathname.startsWith("/uploads/")) {
       const file = await serveUpload(request, env, url);
       if (file) return file;
-      // Not in R2: let the API server answer (404, or a file on its disk).
+      // Private, or not in R2: let the API server answer (access check, 404,
+      // or a file on its disk).
     }
 
     if (url.pathname === "/ai" || url.pathname.startsWith("/ai/")) {
+      // Not a public route: browsers reach the AI service only through the
+      // API server (e.g. /api/admin/kb/*).
+      if (!hasInternalSecret(request, env)) {
+        return Response.json({ success: false, message: "Not found" }, { status: 404 });
+      }
       url.pathname = url.pathname.slice(3) || "/";
       const forwarded = new Request(url, new Request(request, { headers: withClientIp(request) }));
       return getContainer(env.AI_SERVICE).fetch(forwarded);

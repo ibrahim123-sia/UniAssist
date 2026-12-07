@@ -13,21 +13,6 @@ const requireInternal = (req) => {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 };
 
-export const verifyAdmin = async (req, res) => {
-  // Header check first — Python supplies it, raw clients won't.
-  if (!requireInternal(req)) {
-    return res.status(403).json({ success: false, message: "Internal secret missing or invalid" });
-  }
-  // Auth header carries the JWT, which `protect` already validated upstream
-  if (!req.user || req.user.role !== "admin") {
-    return res.status(403).json({ success: false, message: "Not an admin" });
-  }
-  res.json({
-    success: true,
-    user: { id: req.user._id, email: req.user.email, role: req.user.role },
-  });
-};
-
 // POST /api/admin/internal/run-jobs — background jobs (SLA escalation), for
 // a scheduler outside the process (the Cloudflare Worker's Cron Trigger).
 export const runJobs = async (req, res) => {

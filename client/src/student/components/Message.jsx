@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import MarkdownContent from '../../components/MarkdownContent';
+import SourceList from '../../components/SourceList';
 import ComplaintForm, { ComplaintResult } from './ComplaintForm';
 import moment from 'moment';
 
@@ -201,6 +202,9 @@ const Message = ({
 
           {/* Jobs / scholarships / events the bot found: open on their page */}
           {!isUser && message.listings?.length > 0 && <ListingCards listings={message.listings} />}
+
+          {/* Knowledge-base pages the answer came from (collapsed) */}
+          {!isUser && message.answered !== false && <SourceList sources={message.sources} />}
 
           {/* Voice message metadata */}
           {message.type === 'voice' && message.voiceMeta && (
