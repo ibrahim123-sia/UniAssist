@@ -1,0 +1,4 @@
+# Raw run outputs stay local; only the summary is committed.
+*
+!.gitignore
+!latest_summary.md
