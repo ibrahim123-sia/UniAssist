@@ -26,9 +26,17 @@ export const StatusPill: React.FC<{ status: string }> = ({ status }) => {
 // but only with the sign-in token, which a browser link can't carry. So the
 // file is downloaded with it into the cache and handed to the system viewer
 // (share sheet: open in a PDF / image viewer, save, ...).
+// The viewer app may still be reading the file after the share sheet closes,
+// so the previous attachment is removed when the next one is opened instead.
+let lastAttachment: string | null = null;
+
 const openAttachment = async (a: any) => {
   const url = fileUrl(a.url);
   if (!url) return;
+  if (lastAttachment) {
+    await FileSystem.deleteAsync(lastAttachment, { idempotent: true }).catch(() => {});
+    lastAttachment = null;
+  }
   if (!(await Sharing.isAvailableAsync())) {
     Alert.alert("Can't open files here", "Open this issue on the website to view the attachment.");
     return;
@@ -41,6 +49,7 @@ const openAttachment = async (a: any) => {
     FileSystem.deleteAsync(target, { idempotent: true }).catch(() => {});
     throw new Error(res.status === 403 ? "You don't have access to this file." : "Couldn't download the file.");
   }
+  lastAttachment = target;
   await Sharing.shareAsync(res.uri, {
     mimeType: a.mimeType,
     dialogTitle: a.originalName || "Attachment",

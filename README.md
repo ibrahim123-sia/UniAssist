@@ -218,8 +218,7 @@ CLIENT_URL=http://localhost:5173
 <summary><b><code>python/.env</code></b></summary>
 
 ```env
-# Auth bridge to Node (must match server values)
-JWT_SECRET=<same-as-server-JWT_SECRET>
+# Shared secret with Node (must match the server value)
 INTERNAL_SECRET=<same-as-server-INTERNAL_SECRET>
 NODE_INTERNAL_URL=http://localhost:3000
 

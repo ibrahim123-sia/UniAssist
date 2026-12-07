@@ -15,7 +15,11 @@ export const fetchFileBlobUrl = async (url, token) => {
 export const useProtectedFile = (url, token) => {
   const [state, setState] = useState({ src: null, error: null });
   useEffect(() => {
-    if (!url) return undefined;
+    if (!url) {
+      // Closed: drop the old (already revoked) object URL.
+      setState({ src: null, error: null });
+      return undefined;
+    }
     let cancelled = false;
     let objectUrl = null;
     setState({ src: null, error: null });

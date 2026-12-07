@@ -1012,7 +1012,11 @@ def is_no_info_answer(answer):
 _DECLINE_RE = re.compile(
     r"(don'?t have (?:any |that |this |the |specific )?(?:information|details|data)|"
     r"do not have (?:any |that |this |the |specific )?(?:information|details|data)|"
-    r"not (?:available|mentioned|listed|included) in (?:my|the)|i can only (?:help|answer|assist)|"
+    # Only "not in my information / the database" — "not available in the BBA
+    # program" or "not included in the fee" are real answers.
+    r"not (?:available|mentioned|listed|included) in (?:my|the) (?:provided )?"
+    r"(?:information|database|data|knowledge(?: base)?|records|context|sources|documents)|"
+    r"i can only (?:help|answer|assist)|"
     r"only (?:help|assist) with (?:maju|questions)|outside (?:my|the) scope|not able to help with|"
     r"can'?t help with|cannot help with|unable to (?:help|provide)|koi maloomat nahi|maloomat nahi|"
     r"sirf maju|maju ke baare mein (?:hi|sawal))",

@@ -211,3 +211,19 @@ def test_clean_answer_strips_preamble_and_citations():
     out = rag.clean_answer("Sure! Based on the context, the fee is Rs 9,000 [1].\n\nSources: page 1")
     assert out == "The fee is Rs 9,000 ."
     assert rag.clean_answer("Human Resources: hr@jinnah.edu") == "Human Resources: hr@jinnah.edu"
+
+
+def test_short_factual_negatives_are_not_declines():
+    # Real answers that say something is "not available/included in the ..."
+    for answer in (
+        "Evening classes are not available in the BBA program; they are offered for MBA only.",
+        "Hostel accommodation is not included in the tuition fee; it costs PKR 25,000 per month.",
+        "Books can be borrowed for 14 days. Laptops are not available in the library for issue.",
+    ):
+        assert rag.is_decline_answer(answer) is False, answer
+    for answer in (
+        "That is not mentioned in the provided information.",
+        "The hostel fee is not available in my database.",
+        "This is not listed in the knowledge base I have.",
+    ):
+        assert rag.is_decline_answer(answer) is True, answer
