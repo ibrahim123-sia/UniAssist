@@ -1,3 +1,5 @@
+import dns from "dns/promises";
+import net from "net";
 import Setting from "../models/Setting.js";
 import { EMAIL_REGEX } from "../models/User.js";
 import {
@@ -26,6 +28,36 @@ const VERIFY_TIMEOUT_MS = 15 * 1000;
 const MAX_SENDER_NAME = 100;
 const MAX_PASSWORD = 200;
 const HOST_REGEX = /^(?=.{1,253}$)[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/i;
+
+// In production the mail server must be a public host on a mail port, so the
+// "verify" connection can't be used to probe the container's own network.
+// (Development keeps any host/port, e.g. a local test SMTP server.)
+const MAIL_PORTS = [25, 465, 587, 2525];
+const privateBlocks = new net.BlockList();
+for (const [addr, bits] of [["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.168.0.0", 16]]) {
+  privateBlocks.addSubnet(addr, bits, "ipv4");
+}
+for (const [addr, bits] of [["::", 128], ["::1", 128], ["fc00::", 7], ["fe80::", 10]]) {
+  privateBlocks.addSubnet(addr, bits, "ipv6");
+}
+const isPrivateAddress = (address) => {
+  const mapped = address.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i);
+  if (mapped) return privateBlocks.check(mapped[1], "ipv4");
+  return privateBlocks.check(address, net.isIPv6(address) ? "ipv6" : "ipv4");
+};
+
+async function mailServerError(host, port) {
+  if (process.env.NODE_ENV !== "production") return null;
+  if (!MAIL_PORTS.includes(port)) return `SMTP port must be one of ${MAIL_PORTS.join(", ")}`;
+  let addresses;
+  try {
+    addresses = net.isIP(host) ? [{ address: host }] : await dns.lookup(host, { all: true });
+  } catch {
+    return `Could not find the mail server ${host}`;
+  }
+  if (addresses.some((a) => isPrivateAddress(a.address))) return "The mail server must be a public host";
+  return null;
+}
 
 const withTimeout = (promise, ms, message) =>
   Promise.race([
@@ -141,6 +173,8 @@ export const updateEmailSettings = async (req, res) => {
   const { fields, error } = parseEmailSettings(req.body);
   if (error) return res.status(400).json({ success: false, message: error });
   try {
+    const hostError = await mailServerError(fields.smtpHost, fields.smtpPort);
+    if (hostError) return res.status(400).json({ success: false, message: hostError });
     const stored = await getStoredEmailSettings();
     const password = fields.appPassword || storedAppPassword(stored);
     if (!password) {

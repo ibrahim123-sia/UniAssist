@@ -87,6 +87,9 @@ export function isPrivateUploadPath(reqPath) {
   } catch {
     return true; // malformed: refuse
   }
+  // No legitimate upload path has a colon; on Windows "issues::$INDEX_ALLOCATION"
+  // would open the issues folder under another name.
+  if (decoded.includes(":")) return true;
   const first = path.posix.normalize(`/${decoded.replace(/\\/g, "/")}`).split("/")[1] || "";
   return PRIVATE_UPLOAD_DIRS.includes(first.toLowerCase());
 }

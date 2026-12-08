@@ -28,6 +28,7 @@ const OTP_RESEND_COOLDOWN_MS = 60 * 1000;
 const MAX_OTP_ATTEMPTS = 5;
 const MAX_LOGIN_ATTEMPTS = 5;
 const LOCK_DURATION_MS = 15 * 60 * 1000;
+const MAX_TRUSTED_IPS = 5;
 
 // Format: sp/fa + 2-digit year + program + 4-digit roll @maju.edu.pk
 // Examples: sp23bscs0178@maju.edu.pk, fa24bsai1234@maju.edu.pk
@@ -524,14 +525,9 @@ export const forgetPassword = async (req, res) => {
     // Don't reveal whether the account exists.
     if (!user) return res.json(genericOk);
 
-    const waitTime = cooldownRemaining(user.resetPasswordSentAt);
-    if (waitTime > 0) {
-      return res.status(429).json({
-        success: false,
-        message: `Reset OTP was recently sent. Please wait ${waitTime} seconds before requesting a new one.`,
-        retryAfter: waitTime
-      });
-    }
+    // Within the cooldown nothing is re-sent, but the reply is the same as for
+    // an unknown email (a 429 here would confirm the account exists).
+    if (cooldownRemaining(user.resetPasswordSentAt) > 0) return res.json(genericOk);
 
     const otp = generateOtp();
     const now = new Date();
@@ -681,7 +677,9 @@ export const loginUser = async (req, res) => {
 
   try {
     const user = await User.findOne({ email: normalizedEmail })
-      .select("+password +loginAttempts +accountLockedUntil");
+      .select("+password +loginAttempts +accountLockedUntil +trustedLoginIps");
+    const ip = String(req.ip || "");
+    const trustedIp = !!ip && (user?.trustedLoginIps || []).includes(ip);
 
     if (!user) {
       await bcrypt.compare(password, DUMMY_HASH);
@@ -694,7 +692,7 @@ export const loginUser = async (req, res) => {
 
     // Lock check comes BEFORE the password compare — otherwise the "locked"
     // message only appears for the right password and confirms it to an attacker.
-    if (user.accountLockedUntil && user.accountLockedUntil > new Date()) {
+    if (!trustedIp && user.accountLockedUntil && user.accountLockedUntil > new Date()) {
       const minutesLeft = Math.ceil((user.accountLockedUntil - new Date()) / (60 * 1000));
       recordLogin(req, normalizedEmail, user._id, false, "locked");
       return res.status(429).json({
@@ -707,6 +705,9 @@ export const loginUser = async (req, res) => {
 
     if (!isMatch) {
       recordLogin(req, normalizedEmail, user._id, false, "bad_password");
+      // No attempts-left count in the reply: it would only appear for real
+      // accounts. A trusted network's typos don't count toward the lock.
+      if (trustedIp) return res.status(401).json({ success: false, message: "Invalid email or password" });
       // Atomic increment so parallel guesses can't all read the same count.
       const updated = await User.findOneAndUpdate(
         { _id: user._id },
@@ -728,8 +729,7 @@ export const loginUser = async (req, res) => {
 
       return res.status(401).json({
         success: false,
-        message: "Invalid email or password",
-        attemptsRemaining: MAX_LOGIN_ATTEMPTS - attempts
+        message: "Invalid email or password"
       });
     }
 
@@ -752,9 +752,12 @@ export const loginUser = async (req, res) => {
       });
     }
 
+    const trustedLoginIps = ip
+      ? [...(user.trustedLoginIps || []).filter((x) => x !== ip), ip].slice(-MAX_TRUSTED_IPS)
+      : user.trustedLoginIps || [];
     await User.updateOne(
       { _id: user._id },
-      { $set: { loginAttempts: 0, accountLockedUntil: null, lastLoginAt: new Date() } }
+      { $set: { loginAttempts: 0, accountLockedUntil: null, lastLoginAt: new Date(), trustedLoginIps } }
     );
     recordLogin(req, normalizedEmail, user._id, true);
 

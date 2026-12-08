@@ -114,7 +114,7 @@ describe("registration", () => {
 });
 
 describe("login + lockout", () => {
-  test("correct password → token; wrong password → 401 with attempts left", async () => {
+  test("correct password → token; wrong password → 401, same reply as an unknown email", async () => {
     const user = await createUser();
     const ok = await http.post("/api/user/login").send({ email: user.email.toUpperCase(), password: PASSWORD });
     assert.equal(ok.status, 200);
@@ -123,11 +123,12 @@ describe("login + lockout", () => {
 
     const bad = await http.post("/api/user/login").send({ email: user.email, password: "nope-nope" });
     assert.equal(bad.status, 401);
-    assert.equal(bad.body.attemptsRemaining, 4);
+    // No attempts-left count: it would only appear for real accounts.
+    assert.equal(bad.body.attemptsRemaining, undefined);
 
     const unknown = await http.post("/api/user/login").send({ email: "ghost@maju.test.edu", password: PASSWORD });
     assert.equal(unknown.status, 401);
-    assert.equal(unknown.body.message, bad.body.message, "same message for unknown email");
+    assert.deepEqual(unknown.body, bad.body, "same reply for an unknown email");
 
     // Login events are written fire-and-forget.
     const events = await waitFor(async () => {
@@ -141,8 +142,7 @@ describe("login + lockout", () => {
     const user = await createUser();
     for (let i = 1; i <= 4; i++) {
       const res = await http.post("/api/user/login").send({ email: user.email, password: "wrong-pass" });
-      assert.equal(res.status, 401);
-      assert.equal(res.body.attemptsRemaining, 5 - i);
+      assert.equal(res.status, 401, `attempt ${i}`);
     }
     const locking = await http.post("/api/user/login").send({ email: user.email, password: "wrong-pass" });
     assert.equal(locking.status, 429);
@@ -154,6 +154,22 @@ describe("login + lockout", () => {
     await User.updateOne({ _id: user._id }, { $set: { accountLockedUntil: new Date(Date.now() - 1000) } });
     const after = await http.post("/api/user/login").send({ email: user.email, password: PASSWORD });
     assert.equal(after.status, 200);
+  });
+
+  test("a stranger's wrong guesses don't lock the owner out of their usual network", async () => {
+    const user = await createUser();
+    const home = "10.20.30.40";
+    assert.equal((await http.post("/api/user/login", { ip: home }).send({ email: user.email, password: PASSWORD })).status, 200);
+
+    for (let i = 0; i < 5; i++) {
+      await http.post("/api/user/login").send({ email: user.email, password: "attacker-guess" });
+    }
+    // Locked for everyone else, even with the right password...
+    const elsewhere = await http.post("/api/user/login").send({ email: user.email, password: PASSWORD });
+    assert.equal(elsewhere.status, 429);
+    // ...but not from the network the owner signed in from.
+    const owner = await http.post("/api/user/login", { ip: home }).send({ email: user.email, password: PASSWORD });
+    assert.equal(owner.status, 200, JSON.stringify(owner.body));
   });
 
   test("blocked user can't log in", async () => {
@@ -228,8 +244,12 @@ describe("password reset + change", () => {
     const otp = mailbox.lastOtp(user.email);
     assert.ok(otp);
 
-    // Cooldown: a second request within 60 s is refused.
-    assert.equal((await http.post("/api/user/forgot-password").send({ email: user.email })).status, 429);
+    // Cooldown: a second request within 60 s sends nothing, but answers like
+    // an unknown email would (a 429 would confirm the account exists).
+    const sent = mailbox.messages.length;
+    const again = await http.post("/api/user/forgot-password").send({ email: user.email });
+    assert.equal(again.status, 200);
+    assert.equal(mailbox.messages.length, sent);
 
     const wrong = await http.post("/api/user/reset-password").send({ email: user.email, otp: "000001", newPassword: "brand-new-pw" });
     assert.equal(wrong.status, 400);

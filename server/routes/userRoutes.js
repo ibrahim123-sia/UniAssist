@@ -18,6 +18,7 @@ import {
   otpSendLimiter,
   otpSendIpLimiter,
   otpVerifyLimiter,
+  changePasswordLimiter,
 } from '../middlewares/rateLimit.js'
 
 const userRouter = express.Router()
@@ -39,6 +40,6 @@ userRouter.patch(
   handleUploadError,
   updateProfile
 )
-userRouter.post('/change-password', protect, changePassword)
+userRouter.post('/change-password', protect, changePasswordLimiter, changePassword)
 
 export default userRouter

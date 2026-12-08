@@ -50,9 +50,12 @@ const userSchema = new mongoose.Schema({
   otpAttempts: { type: Number, default: 0, select: false },
   resetPasswordSentAt: { type: Date, select: false },
   resetPasswordAttempts: { type: Number, default: 0, select: false },
-  // Login lockout: 5 wrong passwords → locked for 15 minutes.
+  // Login lockout: 5 wrong passwords → locked for 15 minutes, except from the
+  // networks this user recently signed in from (so a stranger's guesses can't
+  // lock the owner out; those IPs still have the per-IP rate limit).
   loginAttempts: { type: Number, default: 0, select: false },
   accountLockedUntil: { type: Date, default: null, select: false },
+  trustedLoginIps: { type: [String], default: undefined, select: false },
   // Tokens issued before this moment are rejected by `protect`.
   passwordChangedAt: { type: Date, default: null },
   // Student details parsed from the MAJU email at registration.

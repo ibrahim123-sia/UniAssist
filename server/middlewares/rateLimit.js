@@ -27,6 +27,17 @@ export const loginIpLimiter = rateLimit({
   message: tooMany("Too many login attempts from this network. Please try again later."),
 });
 
+// Change password: wrong current-password guesses with a stolen session.
+// Keyed per account (the route needs a login).
+export const changePasswordLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  keyGenerator: (req) => `user:${req.user?._id}`,
+  message: tooMany("Too many password change attempts. Please try again in 15 minutes."),
+});
+
 // Routes that SEND an email (register / resend-otp / forgot-password). Every
 // request counts, successful ones included — successful sends are exactly the
 // abuse (email bombing, burning the Gmail sending quota).
