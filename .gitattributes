@@ -1,0 +1,10 @@
+# Never convert line endings inside binary files (core.autocrlf would
+# otherwise rewrite them on Windows checkouts and corrupt the file).
+*.pdf binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.docx binary
