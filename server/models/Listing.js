@@ -214,6 +214,20 @@ listingSchema.pre("validate", function () {
 listingSchema.index({ kind: 1, sourceUrl: 1 });
 listingSchema.index({ status: 1, kind: 1, deadline: 1 });
 listingSchema.index({ status: 1, kind: 1, eventDate: 1 });
+// Feed sync looks postings up by their source and feed id.
+listingSchema.index({ "source.sourceId": 1, "source.externalId": 1 }, { sparse: true });
+
+// Soonest deadline first, open-ended ones after. A plain sort({ deadline: 1 })
+// puts null deadlines first. → plain objects
+listingSchema.statics.findDeadlineFirst = function (filter, projection, limit) {
+  return this.aggregate([
+    { $match: filter },
+    { $addFields: { _noDeadline: { $cond: [{ $eq: [{ $ifNull: ["$deadline", null] }, null] }, 1, 0] } } },
+    { $sort: { _noDeadline: 1, deadline: 1, publishedAt: -1, _id: -1 } },
+    { $limit: limit },
+    { $project: { ...projection, _noDeadline: 0 } },
+  ]);
+};
 
 const Listing = mongoose.model("Listing", listingSchema);
 

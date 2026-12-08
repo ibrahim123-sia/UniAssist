@@ -12,6 +12,12 @@ const redactPayload = (obj) => {
   return copy;
 };
 
+// "/api/admin" + "/staff/:id" → "staff"; "/api/department" + "/:id" → "department".
+const targetTypeOf = (req) => {
+  const first = (req.route?.path || "").split("/").find(Boolean) || "";
+  return first && !first.startsWith(":") ? first : req.baseUrl.split("/").pop() || "";
+};
+
 // Wraps res.json so we can capture the status code and the target id from the
 // response without changing each controller. Only logs on 2xx.
 export const auditAdminWrites = (req, res, next) => {
@@ -37,7 +43,7 @@ export const auditAdminWrites = (req, res, next) => {
         action,
         method: req.method,
         path: req.originalUrl,
-        targetType: req.baseUrl.split("/").pop() || "",
+        targetType: targetTypeOf(req),
         targetId: String(targetId || ""),
         payload: redactPayload(req.body),
         statusCode: res.statusCode,

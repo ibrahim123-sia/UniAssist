@@ -1,5 +1,6 @@
 import path from "path";
 import mongoose from "mongoose";
+import User from "../models/User.js";
 import Listing, {
   LISTING_KINDS,
   LISTING_STATUSES,
@@ -55,13 +56,17 @@ const parsePaging = (query, defaultLimit = 25) => ({
 });
 
 // "YYYY-MM-DD" → UTC midnight of that day; any other parseable date string
-// (e.g. an ISO datetime for an event start) is accepted as-is. Returns
-// undefined for garbage.
+// (e.g. an ISO datetime for an event start) is accepted as-is, except that a
+// date-time with no offset is Pakistan time, not the server's zone (the
+// containers run in UTC). Returns undefined for garbage.
+const LOCAL_DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/;
 const parseDeadline = (value) => {
   if (value === null || value === "") return null;
   if (typeof value !== "string") return undefined;
   const m = value.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  const date = m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])) : new Date(value);
+  const date = m
+    ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]))
+    : new Date(LOCAL_DATETIME.test(value.trim()) ? `${value.trim()}+05:00` : value);
   if (Number.isNaN(date.getTime())) return undefined;
   if (m && date.getUTCDate() !== +m[3]) return undefined; // 2026-02-31
   return date;
@@ -678,6 +683,9 @@ export const deleteListing = async (req, res) => {
     // A poster uploaded for this listing goes with it (unless another listing
     // still points at the same file).
     await removePosterIfUnused(deleted.posterUrl);
+    // Saved copies would still count toward each student's saved-items cap.
+    // Tracker applications stay: they keep a snapshot and show "removed".
+    await User.updateMany({ "savedListings.listing": deleted._id }, { $pull: { savedListings: { listing: deleted._id } } });
     res.json({ success: true });
   } catch (error) {
     console.error("deleteListing error:", error);
@@ -730,9 +738,12 @@ const savedClause = (req) => {
 const MATCH_SORT_CAP = 300;
 const wantsMatchSort = (req) => req.query.sort === "match" && isStudent(req.user);
 
+// fallbackSort null = by deadline, open-ended last.
 async function matchSorted(req, filter, fallbackSort, { limit, offset }) {
   const [candidates, total] = await Promise.all([
-    Listing.find(filter).select(PUBLIC_PROJECTION).sort(fallbackSort).limit(MATCH_SORT_CAP),
+    fallbackSort
+      ? Listing.find(filter).select(PUBLIC_PROJECTION).sort(fallbackSort).limit(MATCH_SORT_CAP)
+      : Listing.findDeadlineFirst(filter, PUBLIC_PROJECTION, MATCH_SORT_CAP),
     Listing.countDocuments(filter),
   ]);
   const scored = await personalize(req.user, candidates);
@@ -746,7 +757,7 @@ async function matchSorted(req, filter, fallbackSort, { limit, offset }) {
 const GROUP_RANK = { maju: 0, government: 1, other: 2 };
 async function groupedBsFunding(req, filter, { limit, offset }) {
   const [candidates, total] = await Promise.all([
-    Listing.find(filter).select(PUBLIC_PROJECTION).sort({ deadline: 1, publishedAt: -1, _id: -1 }).limit(MATCH_SORT_CAP),
+    Listing.findDeadlineFirst(filter, PUBLIC_PROJECTION, MATCH_SORT_CAP),
     Listing.countDocuments(filter),
   ]);
   const items = await personalize(req.user, candidates);
@@ -824,7 +835,7 @@ export const listPublishedListings = async (req, res) => {
       if (scholarshipType === "bs_funding") return res.json(await groupedBsFunding(req, filter, { limit, offset }));
     }
     if (wantsMatchSort(req)) {
-      return res.json(await matchSorted(req, filter, { deadline: 1, publishedAt: -1, _id: -1 }, { limit, offset }));
+      return res.json(await matchSorted(req, filter, null, { limit, offset }));
     }
 
     // Order: upcoming deadlines (soonest first), then open-ended listings,

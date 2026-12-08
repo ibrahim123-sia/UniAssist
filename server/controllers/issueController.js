@@ -378,6 +378,10 @@ export const addStudentReply = async (req, res) => {
     if (issue.studentId.toString() !== req.user._id.toString()) {
       return res.status(403).json({ success: false, message: "Access denied" });
     }
+    // Matches the UI, which hides the reply box on a closed issue.
+    if (issue.status === "Closed") {
+      return res.status(400).json({ success: false, message: "This issue is closed. Register a new one if you still need help." });
+    }
     issue.replies.push({
       authorId: req.user._id,
       authorName: req.user.name,
@@ -435,7 +439,11 @@ export const getDeptStats = async (req, res) => {
       Issue.countDocuments({
         department: deptId,
         status: { $in: ["Resolved", "Closed"] },
-        updatedAt: { $gte: startOfWeek },
+        $or: [
+          { resolvedAt: { $gte: startOfWeek } },
+          // Resolved before resolvedAt existed.
+          { resolvedAt: null, updatedAt: { $gte: startOfWeek } },
+        ],
       }),
       Issue.aggregate([
         { $match: { department: deptId } },
@@ -602,6 +610,10 @@ const conflictResponse = async (res, issueId) => {
   });
 };
 
+// In-app notifications carry the reason too, not just the email.
+const rejectionNote = (issue, status) =>
+  status === "Rejected" && issue.rejectionReason ? `. Reason: ${issue.rejectionReason.slice(0, 200)}` : "";
+
 const recordEvent = (issue, user, type, note = "") => {
   issue.lastEvent = {
     type,
@@ -753,7 +765,7 @@ export const updateIssueStatus = async (req, res) => {
       notify(student, {
         type: "issue_status_changed",
         issueId: issue._id,
-        message: `Your issue "${issue.title}" is now ${status}`,
+        message: `Your issue "${issue.title}" is now ${status}${rejectionNote(issue, status)}`,
         link: `/issues/${issue._id}`,
         emailSubject: `Issue update: ${status}`,
         emailHeading: "Your issue status has changed",
@@ -860,7 +872,7 @@ export const addStaffReply = async (req, res) => {
       notify(student, {
         type: statusChanged ? "issue_status_changed" : "issue_replied",
         issueId: issue._id,
-        message: titlePrefix,
+        message: `${titlePrefix}${statusChanged ? rejectionNote(issue, status) : ""}`,
         link: `/issues/${issue._id}`,
         emailSubject: statusChanged ? `Issue update: ${status}` : "New reply on your issue",
         emailHeading: titlePrefix,

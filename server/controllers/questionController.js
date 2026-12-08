@@ -11,6 +11,7 @@ import Chat from "../models/Chat.js";
 import { notify } from "../services/notify.js";
 import { addQaToKnowledgeBase, deleteQaFromKnowledgeBase, clusterQuestions } from "../services/pythonClient.js";
 import { escapeRegex } from "../utils/regex.js";
+import { withKeyLock } from "../utils/keyedLock.js";
 
 const KB_SOURCE_LABEL = "Admin answer";
 
@@ -73,42 +74,46 @@ export const askAdmin = async (req, res) => {
       ? await Chat.findOne({ _id: chatId, userId: req.user._id })
       : null;
 
-    const existing = await UnansweredQuestion.findOne({
-      askedBy: req.user._id,
-      normalizedQuestion: normalized,
-      status: "open",
-    });
-    if (existing) {
-      // The bot already auto-captured it — the student now explicitly wants an
-      // admin, so promote it and let the admins know (once).
-      if (existing.source === "auto") {
-        existing.source = "student";
-        if (!existing.chatId && chat) existing.chatId = chat._id;
-        await existing.save();
-        notifyAdminsOfQuestion(existing, req.user.name).catch((e) =>
-          console.error("askAdmin: notify admins failed:", e.message)
-        );
+    // One at a time per student + question, so a double submit finds the
+    // first one instead of filing it twice.
+    await withKeyLock(`ask-admin:${req.user._id}:${normalized}`, async () => {
+      const existing = await UnansweredQuestion.findOne({
+        askedBy: req.user._id,
+        normalizedQuestion: normalized,
+        status: "open",
+      });
+      if (existing) {
+        // The bot already auto-captured it — the student now explicitly wants an
+        // admin, so promote it and let the admins know (once).
+        if (existing.source === "auto") {
+          existing.source = "student";
+          if (!existing.chatId && chat) existing.chatId = chat._id;
+          await existing.save();
+          notifyAdminsOfQuestion(existing, req.user.name).catch((e) =>
+            console.error("askAdmin: notify admins failed:", e.message)
+          );
+        }
+        return res.status(200).json({ success: true, question: existing });
       }
-      return res.status(200).json({ success: true, question: existing });
-    }
 
-    const created = await UnansweredQuestion.create({
-      question: text,
-      normalizedQuestion: normalized,
-      botAnswer: chat ? await findBotAnswer(chat, text) : "",
-      source: "student",
-      askedBy: req.user._id,
-      askerName: req.user.name || "",
-      askerEmail: req.user.email || "",
-      isGuest: false,
-      chatId: chat ? chat._id : null,
+      const created = await UnansweredQuestion.create({
+        question: text,
+        normalizedQuestion: normalized,
+        botAnswer: chat ? await findBotAnswer(chat, text) : "",
+        source: "student",
+        askedBy: req.user._id,
+        askerName: req.user.name || "",
+        askerEmail: req.user.email || "",
+        isGuest: false,
+        chatId: chat ? chat._id : null,
+      });
+
+      notifyAdminsOfQuestion(created, req.user.name).catch((e) =>
+        console.error("askAdmin: notify admins failed:", e.message)
+      );
+
+      res.status(201).json({ success: true, question: created });
     });
-
-    notifyAdminsOfQuestion(created, req.user.name).catch((e) =>
-      console.error("askAdmin: notify admins failed:", e.message)
-    );
-
-    res.status(201).json({ success: true, question: created });
   } catch (error) {
     console.error("askAdmin error:", error);
     res.status(500).json({ success: false, message: "Failed to send your question" });
@@ -455,7 +460,8 @@ export const listQuestionGroups = async (req, res) => {
           auto: members.filter((m) => m.source === "auto").length,
           student: members.filter((m) => m.source === "student").length,
         },
-        ids: members.map((m) => m._id),
+        // Representative first: answer-group words the KB chunk from ids[0].
+        ids: [rep, ...members.filter((m) => m !== rep)].map((m) => m._id),
         questions: members.map((m) => ({
           _id: m._id,
           question: m.question,

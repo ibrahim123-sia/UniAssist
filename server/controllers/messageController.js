@@ -86,6 +86,15 @@ const replyMeta = (ask) => ({
 // then highlight "Register a complaint" under the reply.
 const complaintHint = (user, text) => user?.role === "student" && looksLikeComplaint(text);
 
+// The chat was deleted (e.g. in another tab) while the answer was on its way.
+// The save then fails with a VersionError; anything else (or a chat that still
+// exists) is a real error.
+const CHAT_GONE = { success: false, message: "Chat not found" };
+const chatGone = async (error, chatId) =>
+  ["VersionError", "DocumentNotFoundError"].includes(error?.name) &&
+  mongoose.isValidObjectId(chatId) &&
+  !(await Chat.exists({ _id: chatId }));
+
 // Push the user turn + assistant reply, name a fresh chat after its first
 // question, and save once.
 async function appendTurn(chat, userMessage, reply) {
@@ -151,6 +160,7 @@ export const textMessageController = async (req, res) => {
       suggestComplaint,
     });
   } catch (error) {
+    if (await chatGone(error, req.body?.chatId)) return res.status(404).json(CHAT_GONE);
     console.error("Error in textMessageController:", error.message);
     res.status(500).json({ success: false, message: "Error processing your request" });
   }
@@ -210,6 +220,7 @@ export const emailMessageController = async (req, res) => {
 
     res.json({ success: true, reply, userMessage, chatName: chat.name, source: "python_backend", ...replyMeta(ask) });
   } catch (error) {
+    if (await chatGone(error, req.body?.chatId)) return res.status(404).json(CHAT_GONE);
     console.error("Error in emailMessageController:", error.message);
     res.status(500).json({ success: false, message: "Error generating email" });
   }
@@ -299,6 +310,7 @@ export const voiceMessageController = async (req, res) => {
       ...replyMeta(ask),
     });
   } catch (error) {
+    if (await chatGone(error, req.body?.chatId)) return res.status(404).json(CHAT_GONE);
     console.error("Voice message processing error:", error.message);
     res.status(500).json({ success: false, message: "Error processing voice message" });
   }

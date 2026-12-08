@@ -31,7 +31,6 @@ export async function runDeadlineReminders(now = new Date()) {
     const ids = user.savedListings.map((s) => s.listing);
     const listings = await Listing.find({ _id: { $in: ids }, status: "published" }).select("kind title organization deadline eventDate");
     const byId = new Map(listings.map((l) => [String(l._id), l]));
-    let changed = false;
     for (const saved of user.savedListings) {
       const l = byId.get(String(saved.listing));
       if (!l) continue;
@@ -55,11 +54,13 @@ export async function runDeadlineReminders(now = new Date()) {
         emailBody: message,
         sendEmail: emailsOn(),
       });
-      saved.remindedAt = now;
-      changed = true;
+      // Matched by listing, not array index: the student may un-save while we run.
+      await User.updateOne(
+        { _id: user._id, "savedListings.listing": saved.listing },
+        { $set: { "savedListings.$.remindedAt": now } }
+      );
       sent++;
     }
-    if (changed) await user.save();
   }
   return sent;
 }

@@ -109,10 +109,12 @@ export async function answerListingQuery(user, q) {
   let relaxed = false;
   // Try all filters, then drop the last one at a time until something matches.
   for (let n = extra.length; n >= 0; n--) {
-    results = await Listing.find({ ...filter, $and: [...and, ...extra.slice(0, n)] })
-      .select({ createdBy: 0, extractedBy: 0, __v: 0, submittedBy: 0, source: 0 })
-      .sort(q.kind === "event" ? { eventDate: 1 } : { deadline: 1, publishedAt: -1 })
-      .limit(60);
+    const where = { ...filter, $and: [...and, ...extra.slice(0, n)] };
+    const projection = { createdBy: 0, extractedBy: 0, __v: 0, submittedBy: 0, source: 0 };
+    results =
+      q.kind === "event"
+        ? await Listing.find(where).select(projection).sort({ eventDate: 1 }).limit(60)
+        : await Listing.findDeadlineFirst(where, projection, 60);
     if (results.length) {
       relaxed = n < extra.length;
       break;

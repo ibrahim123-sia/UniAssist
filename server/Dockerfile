@@ -2,12 +2,13 @@
 # Built and pushed by `wrangler deploy` from cloudflare/ (linux/amd64).
 FROM node:22-slim
 
-ENV NODE_ENV=production
+# Dates without a zone ("today", deadline days) are Pakistan dates, as on a
+# developer laptop; the container would otherwise run in UTC.
+ENV NODE_ENV=production TZ=Asia/Karachi
 WORKDIR /app
 
-# package-lock.json is not committed, so this is `npm install`, not `npm ci`.
-COPY package.json ./
-RUN npm install --omit=dev --no-audit --no-fund && npm cache clean --force
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
 
 COPY . .
 

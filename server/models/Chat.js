@@ -68,6 +68,9 @@ const ChatSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+// The chat list: a user's chats, newest first.
+ChatSchema.index({ userId: 1, updatedAt: -1 });
+
 const Chat = mongoose.model("Chat", ChatSchema);
 
 export default Chat;

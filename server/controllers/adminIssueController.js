@@ -93,7 +93,8 @@ export const getIssueAnalytics = async (req, res) => {
         { $match: { status: { $in: ["Resolved", "Closed"] } } },
         {
           $project: {
-            durationMs: { $subtract: ["$updatedAt", "$createdAt"] },
+            // Issues resolved before resolvedAt existed fall back to updatedAt.
+            durationMs: { $subtract: [{ $ifNull: ["$resolvedAt", "$updatedAt"] }, "$createdAt"] },
           },
         },
         { $group: { _id: null, avgMs: { $avg: "$durationMs" }, count: { $sum: 1 } } },

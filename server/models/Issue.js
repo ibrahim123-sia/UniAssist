@@ -99,6 +99,9 @@ const issueSchema = new mongoose.Schema(
     // Set once by the SLA scheduler (services/scheduler.js) and kept as history.
     escalated: { type: Boolean, default: false, index: true },
     escalatedAt: { type: Date, default: null },
+    // When it last became Resolved/Closed. Resolution-time stats use this, not
+    // updatedAt (a later rating or reply would move that).
+    resolvedAt: { type: Date, default: null },
     feedback: { type: feedbackSchema, default: null },
     // Last write metadata — used by the staff UI to show "Sara just resolved this"
     // banners and for concurrency-conflict messages.
@@ -115,6 +118,13 @@ const issueSchema = new mongoose.Schema(
   // overwriting each other (see issueController versionConflict).
   { timestamps: true, optimisticConcurrency: true }
 );
+
+const RESOLVED = ["Resolved", "Closed"];
+issueSchema.pre("save", function () {
+  if (!this.isModified("status")) return;
+  if (RESOLVED.includes(this.status)) this.resolvedAt ??= new Date();
+  else this.resolvedAt = null;
+});
 
 // Duplicate check for complaints registered from the same chat.
 issueSchema.index({ studentId: 1, chatId: 1 });

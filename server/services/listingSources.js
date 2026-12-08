@@ -8,6 +8,7 @@ import Listing, { LISTING_LIMITS } from "../models/Listing.js";
 import ListingSource from "../models/ListingSource.js";
 import { htmlToText, decodeEntities } from "../utils/html.js";
 import { PROGRAM_CODES } from "../utils/programs.js";
+import { withKeyLock } from "../utils/keyedLock.js";
 
 const FETCH_TIMEOUT_MS = 25 * 1000;
 const MAX_CREATE_PER_SYNC = 150;
@@ -383,8 +384,14 @@ function toListing(src, posting, adminId) {
   return base;
 }
 
-// Sync one source. → lastResult
-export async function syncSource(src, { adminId = null } = {}) {
+// Sync one source. → lastResult. Runs of the same source queue behind each
+// other (admin "Sync" clicks, "Sync all" and the scheduler can overlap), or the
+// find-then-create below would add the same posting twice.
+export function syncSource(src, { adminId = null } = {}) {
+  return withKeyLock(`listing-source:${src._id}`, () => runSync(src, adminId));
+}
+
+async function runSync(src, adminId) {
   const startedAt = new Date();
   const result = { ok: true, fetched: 0, matched: 0, created: 0, updated: 0, archived: 0, error: null };
   try {

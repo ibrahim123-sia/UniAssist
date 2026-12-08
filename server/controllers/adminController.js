@@ -63,12 +63,19 @@ const titleError = (title) => (title && typeof title === "object" ? title.error 
 
 // A department head must be an active staff member of that department — drop
 // the role wherever the user no longer qualifies.
-const clearStaleDepartmentHead = (user) => {
+// After a staff member is blocked, moved or changes role: they stop heading
+// other departments, and their open issues elsewhere go back to the
+// department queue (otherwise nobody sees them as unassigned).
+const clearStaleStaffLinks = (user) => {
   const keepDept = user.role === "staff" && !user.isBlocked && user.department ? user.department : null;
-  return Department.updateMany(
-    { head: user._id, ...(keepDept ? { _id: { $ne: keepDept } } : {}) },
-    { $set: { head: null } }
-  );
+  const elsewhere = keepDept ? { $ne: keepDept } : undefined;
+  return Promise.all([
+    Department.updateMany({ head: user._id, ...(elsewhere ? { _id: elsewhere } : {}) }, { $set: { head: null } }),
+    Issue.updateMany(
+      { assignedTo: user._id, status: { $in: ["Pending", "In Progress"] }, ...(elsewhere ? { department: elsewhere } : {}) },
+      { $set: { assignedTo: null } }
+    ),
+  ]);
 };
 
 export const listUsers = async (req, res) => {
@@ -195,7 +202,7 @@ export const updateUser = async (req, res) => {
     }
 
     await user.save();
-    await clearStaleDepartmentHead(user);
+    await clearStaleStaffLinks(user);
     res.json({ success: true, user });
   } catch (error) {
     console.error("updateUser error:", error);
@@ -220,7 +227,7 @@ export const blockUser = async (req, res) => {
     }
     user.isBlocked = isBlocked;
     await user.save();
-    if (user.isBlocked) await clearStaleDepartmentHead(user);
+    if (user.isBlocked) await clearStaleStaffLinks(user);
     res.json({ success: true, user });
   } catch (error) {
     console.error("blockUser error:", error);
@@ -243,20 +250,29 @@ export const createStaffUser = async (req, res) => {
     const dept = mongoose.isValidObjectId(departmentId) && await Department.findById(departmentId);
     if (!dept) return res.status(400).json({ success: false, message: "Invalid department" });
 
-    const email = await buildStaffEmail(name, dept.code);
     const password = generatePassword();
     const salt = await bcrypt.genSalt(10);
     const hashed = await bcrypt.hash(password, salt);
 
-    const user = await User.create({
-      name,
-      email,
-      password: hashed,
-      role: "staff",
-      department: dept._id,
-      staffTitle: staffTitle || dept.code,
-      isVerified: true,
-    });
+    // Two admins adding the same name at once can pick the same address; the
+    // unique index rejects the loser, which then takes the next free one.
+    let user;
+    for (let attempt = 0; !user; attempt++) {
+      try {
+        user = await User.create({
+          name,
+          email: await buildStaffEmail(name, dept.code),
+          password: hashed,
+          role: "staff",
+          department: dept._id,
+          staffTitle: staffTitle || dept.code,
+          isVerified: true,
+        });
+      } catch (error) {
+        if (error?.code !== 11000 || attempt >= 4) throw error;
+      }
+    }
+    const { email } = user;
 
     // Email the staff member their credentials (don't fail the request if SMTP misfires)
     notify(user, {
@@ -270,7 +286,7 @@ export const createStaffUser = async (req, res) => {
 
     res.status(201).json({
       success: true,
-      user,
+      user: await User.findById(user._id).populate("department", "code name"),
       credentials: { email, password },
     });
   } catch (error) {
@@ -320,7 +336,7 @@ export const updateStaffUser = async (req, res) => {
       }
     }
     await user.save();
-    await clearStaleDepartmentHead(user);
+    await clearStaleStaffLinks(user);
 
     // If the email actually changed, notify the staff member two ways:
     //   1) To the NEW address + in-app bell — "this is now your sign-in email"
@@ -361,7 +377,7 @@ export const deleteStaffUser = async (req, res) => {
     // Soft-delete: block, preserve role for history
     user.isBlocked = true;
     await user.save();
-    await clearStaleDepartmentHead(user);
+    await clearStaleStaffLinks(user);
     res.json({ success: true, message: "Staff account deactivated" });
   } catch (error) {
     console.error("deleteStaffUser error:", error);
