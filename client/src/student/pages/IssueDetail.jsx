@@ -146,6 +146,12 @@ const IssueDetail = () => {
             {issue.description}
           </p>
 
+          {issue.status === "Rejected" && issue.rejectionReason && (
+            <div className="mt-3 p-3 rounded-control border text-sm bg-danger-bg border-danger-border text-text">
+              <strong>Why it was rejected:</strong> {issue.rejectionReason}
+            </div>
+          )}
+
           {issue.attachments?.length > 0 && (
             <div className="mt-4 pt-4 border-t border-border">
               <div className="text-xs font-semibold uppercase mb-2 text-muted">

@@ -39,13 +39,14 @@ import StarRating from "../../components/StarRating";
 import { formatHours } from "../../utils/issues";
 
 const PAGE_SIZE = 25;
-const STATUSES = ["Pending", "In Progress", "Resolved", "Closed"];
+const STATUSES = ["Pending", "In Progress", "Resolved", "Closed", "Rejected"];
 
 // Status badge colors: { color, bg } from the status tokens.
 const statusTone = (status) => {
   if (status === "Pending") return { color: C.warning, backgroundColor: C.warningBg };
   if (status === "In Progress") return { color: C.info, backgroundColor: C.infoBg };
   if (status === "Resolved") return { color: C.success, backgroundColor: C.successBg };
+  if (status === "Rejected") return { color: C.danger, backgroundColor: C.dangerBg };
   return { color: C.muted, backgroundColor: C.surfaceMuted };
 };
 

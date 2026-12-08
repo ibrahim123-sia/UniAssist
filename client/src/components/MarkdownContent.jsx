@@ -31,6 +31,21 @@ const baseComponents = {
     ) : (
       <span>{children}</span>
     ),
+  // No remote images: loading one would tell its host that (and when) this
+  // answer was viewed. An http(s) image shows as a plain link instead.
+  img: ({ src, alt }) =>
+    isHttpUrl(src) ? (
+      <a
+        href={src}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="text-ai-bubble-link underline underline-offset-2 wrap-break-word"
+      >
+        {alt || "Image"}
+      </a>
+    ) : (
+      <span>{alt}</span>
+    ),
 };
 
 // Built once at module load: passing a fresh `components` object (with new

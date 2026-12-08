@@ -6,7 +6,7 @@ import moment from "moment";
 import { fetchMyIssues } from "../../redux/slices/issueSlice";
 import { statusStyle } from "../../utils/issues";
 
-const STATUSES = ["All", "Pending", "In Progress", "Resolved", "Closed"];
+const STATUSES = ["All", "Pending", "In Progress", "Resolved", "Closed", "Rejected"];
 
 const Issues = () => {
   const dispatch = useDispatch();
