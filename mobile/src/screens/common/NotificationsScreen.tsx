@@ -7,6 +7,7 @@ import { useTheme } from "../../hooks/useTheme";
 import { Card } from "../../components/Card";
 import { EmptyState } from "../../components/EmptyState";
 import { toast } from "../../utils/toast";
+import { openListingById } from "../../components/ListingParts";
 import {
   fetchNotifications, fetchUnreadCount, markRead, markAllRead,
 } from "../../redux/slices/notificationSlice";
@@ -43,7 +44,29 @@ export default function NotificationsScreen({ navigation }: any) {
       navigation.navigate("MyQuestions");
       return;
     }
-    if (n.issueId) navigation.navigate("IssueDetail", { id: n.issueId });
+    if (n.issueId) {
+      navigation.navigate("IssueDetail", { id: n.issueId });
+      return;
+    }
+    // Listing alerts carry the web page's link instead: "/jobs?id=<id>"
+    // (deadline, new match, interview reminder with "&assistant=interview")
+    // or "/applications" (follow-up reminder).
+    const link = typeof n.link === "string" ? n.link : "";
+    if (link.split("?")[0] === "/applications") {
+      navigation.navigate("MyApplications");
+      return;
+    }
+    const id = (link.match(/[?&]id=([a-f0-9]{24})(?:&|$)/i) || [])[1];
+    if (!id) return;
+    const listing = await openListingById(navigation, id);
+    // "&assistant=interview|prepare" (interview tomorrow): open the Career
+    // Assistant in that mode over the listing, as the web does.
+    const mode = (link.match(/[?&]assistant=(interview|prepare)(?:&|$)/) || [])[1];
+    if (listing && mode) {
+      navigation.navigate("CareerAssistant", {
+        tab: listing.kind, listing: { id: listing._id, title: listing.title }, mode, at: Date.now(),
+      });
+    }
   };
 
   const onMarkAll = async () => {

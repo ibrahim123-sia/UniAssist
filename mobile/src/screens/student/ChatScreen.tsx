@@ -22,6 +22,8 @@ import { TypingIndicator } from "../../components/TypingIndicator";
 import { AiAvatar } from "../../components/AiAvatar";
 import { ComplaintSheet, type ComplaintResult } from "../../components/ComplaintSheet";
 import { SourceList } from "../../components/SourceList";
+import { MarkdownText } from "../../components/MarkdownText";
+import { ChatListingCards } from "../../components/ChatListingCards";
 import { fetchMyIssues } from "../../redux/slices/issueSlice";
 import type { AppDispatch, RootState } from "../../redux/store";
 
@@ -48,6 +50,11 @@ const precedingQuestion = (messages: ChatMessage[], index: number): string | nul
   }
   return null;
 };
+
+// With cards under the reply, its bullet list of the same listings (kept for
+// other clients) is left out, as on the web.
+const botText = (m: ChatMessage) =>
+  m.listings?.length ? m.content.split("\n").filter((line) => !line.startsWith("- **")).join("\n") : m.content;
 
 // Stop and release a recording; safe to call on one that already stopped.
 const releaseRecording = async (rec: Audio.Recording) => {
@@ -273,6 +280,7 @@ export default function ChatScreen({ route, navigation }: any) {
           const escalated = isEscalated(item);
           const ask = asks[key] || (escalated ? { status: "sent" as const } : undefined);
           const complaint = complaints[key];
+          const hasCards = !mine && !!item.listings?.length;
           return (
             <View>
               <View style={{
@@ -286,6 +294,7 @@ export default function ChatScreen({ route, navigation }: any) {
                   paddingHorizontal: 13, paddingVertical: 10, borderRadius: 16,
                   ...(mine ? { borderBottomRightRadius: 4 } : { borderTopLeftRadius: 4 }),
                   maxWidth: "85%", flexShrink: 1,
+                  ...(hasCards ? { width: "85%" as const } : {}),
                   opacity: item.sending ? 0.7 : 1,
                 }}
               >
@@ -294,7 +303,12 @@ export default function ChatScreen({ route, navigation }: any) {
                     {item.type === "voice" ? "Voice" : "Email draft"}
                   </Text>
                 ) : null}
-                <Text selectable style={{ color: mine ? C.onPrimary : C.aiBubbleText, fontSize: 15, lineHeight: 22 }}>{item.content}</Text>
+                {mine ? (
+                  <Text selectable style={{ color: C.onPrimary, fontSize: 15, lineHeight: 22 }}>{item.content}</Text>
+                ) : (
+                  <MarkdownText content={botText(item)} />
+                )}
+                {hasCards ? <ChatListingCards listings={item.listings} navigation={navigation} /> : null}
                 {!mine && item.answered !== false ? <SourceList sources={item.sources} /> : null}
                 {escalated ? (
                   <Text style={{

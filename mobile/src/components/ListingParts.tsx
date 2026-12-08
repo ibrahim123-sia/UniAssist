@@ -4,8 +4,10 @@ import { ExternalLink } from "lucide-react-native";
 import moment from "moment";
 import { useTheme } from "../hooks/useTheme";
 import { tone } from "../theme/palette";
-import { fileUrl } from "../api/client";
+import { fileUrl, errorMessage } from "../api/client";
 import type { Listing } from "../api/listings";
+import { apiGetListing } from "../api/career";
+import { toast } from "../utils/toast";
 
 // The server stores a "YYYY-MM-DD" deadline as UTC midnight; read the calendar
 // date in UTC so it doesn't shift a day in timezones west of UTC.
@@ -179,6 +181,26 @@ export const registerUrl = (l: Listing): string | null => {
 
 export const openLink = (url: string) =>
   Linking.openURL(url).catch(() => Alert.alert("Couldn't open the link"));
+
+// Opens the detail screen for a listing known only by its id (chat cards,
+// notifications): the screen needs the whole listing, so it is fetched first.
+// → the listing, or null if it couldn't be opened (already toasted).
+export const openListingById = async (navigation: any, id: string): Promise<Listing | null> => {
+  try {
+    const { data } = await apiGetListing(id);
+    if (data?.listing) {
+      navigation.navigate("ListingDetail", { listing: data.listing });
+      return data.listing as Listing;
+    }
+    toast("That listing is no longer available.");
+  } catch (e: any) {
+    // 404: closed, removed or not for the student's program.
+    toast(e?.response?.status === 404
+      ? "That listing is no longer available."
+      : errorMessage(e, "Couldn't open the listing"));
+  }
+  return null;
+};
 
 // Small "Original post" link (always shown when the listing has an http(s)
 // source URL).

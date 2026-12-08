@@ -4,6 +4,7 @@ import {
   type ChatMode,
 } from "../../api/chat";
 import { errorMessage } from "../../api/client";
+import type { ListingKind } from "../../api/listings";
 
 export interface ChatMessage {
   _id?: string;
@@ -28,6 +29,22 @@ export interface ChatMessage {
   // Answered assistant replies: up to 3 knowledge-base sources (url null for
   // a title-only source).
   sources?: { title: string; url?: string | null }[];
+  // Assistant replies to "show me jobs/scholarships/events": the listings
+  // shown as cards under the reply (a snapshot; also in the chat history).
+  listings?: ChatListing[];
+}
+
+// One listing card under a chatbot reply (server: listingChat.js).
+export interface ChatListing {
+  _id: string;
+  kind: ListingKind;
+  title: string;
+  organization?: string | null;
+  location?: string | null;
+  deadline?: string | null;
+  eventDate?: string | null;
+  // Career-profile match score; null when the student has no profile.
+  score?: number | null;
 }
 
 // Stable list key for a message (also keys per-message UI state).
