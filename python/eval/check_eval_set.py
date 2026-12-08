@@ -22,9 +22,12 @@ Needs the local ChromaDB (python/chroma_db); no embedding model, no LLM.
 """
 
 import argparse
+import gc
 import os
 import re
+import shutil
 import sys
+import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -42,16 +45,48 @@ def _body_words(doc):
     return set(_WORD_RE.findall(body.lower()))
 
 
+def _read_kb():
+    """Every chunk (ids, documents, metadatas) in the local Chroma store, or
+    None when there is no knowledge base.
+
+    Opening a PersistentClient rewrites chroma.sqlite3 even when only reading,
+    so the store is read from a throwaway copy and python/chroma_db is never
+    opened by Chroma here.
+    """
+    import config
+    import database  # local import: needs chromadb
+    from kb_snapshot import _copy_consistent  # SQLite-safe copy of chroma_db/
+
+    source = config.CHROMA_DB_PATH
+    if not os.path.isdir(source):
+        return None
+    tmp = tempfile.mkdtemp(prefix="uniassist-eval-chroma-")
+    try:
+        config.CHROMA_DB_PATH = os.path.join(tmp, "chroma_db")
+        _copy_consistent(source, config.CHROMA_DB_PATH)
+        col = database.get_existing_collection()
+        return None if col is None else col.get(include=["documents", "metadatas"])
+    finally:
+        config.CHROMA_DB_PATH = source
+        # Release the client on the copy so its files can be deleted (Windows
+        # refuses to remove a SQLite file that is still open).
+        client = database._client[1] if database._client else None
+        database._client = None
+        if client is not None and hasattr(client, "clear_system_cache"):
+            client.clear_system_cache()
+        client = col = None
+        gc.collect()
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--write", action="store_true", help="rewrite expected_source_urls in eval_set.jsonl")
     args = parser.parse_args()
 
-    import database  # local import: needs chromadb
-    col = database.get_existing_collection()
-    if col is None:
+    data = _read_kb()
+    if data is None:
         sys.exit("No local knowledge base (python/chroma_db) - nothing to check against.")
-    data = col.get(include=["documents", "metadatas"])
     docs = dict(zip(data["ids"], data["documents"]))
     metas = dict(zip(data["ids"], [m or {} for m in data["metadatas"]]))
     words = {cid: _body_words(d) for cid, d in docs.items()}
