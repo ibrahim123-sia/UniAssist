@@ -57,7 +57,7 @@ UniAssist puts every routine student interaction with the university behind one 
 - **Conversation memory**: the last few turns are forwarded to the LLM so follow-ups like *"and its fee?"* resolve correctly; elliptical questions also re-prepend the prior topic to the retrieval query.
 - **Multilingual output**: English, Roman Urdu, and mixed replies. A language detector picks the target, and a layered guard forces Latin-script Roman Urdu with Urdu (not Hindi) vocabulary.
 - **Voice input**: record a question, transcribe it locally with `faster-whisper` (self-hosted Whisper, no cloud STT), then review or send.
-- **Pluggable LLM backend**: one `USE_LOCAL_LLM` flag switches between cloud failover across **Groq** and **Google Gemini** (default, with multi-key rollover on rate limits) and a local **Ollama** model (Llama 3.2).
+- **Pluggable LLM backend**: one `USE_LOCAL_LLM` flag switches between cloud failover across **Cloudflare Workers AI**, **Groq** and **Google Gemini** (default order `cloudflare,groq,gemini`, with multi-key rollover on rate limits; providers without keys are skipped) and a local **Ollama** model (Llama 3.2).
 - **Content moderation**: every question is screened; flagged messages are refused and the user is reported to admins via an internal webhook.
 - **Guest mode**: unauthenticated visitors can chat via a session-scoped history without an account.
 
@@ -116,7 +116,7 @@ UniAssist puts every routine student interaction with the university behind one 
 | --- | --- |
 | **Web client** (`client/`) | React 19, Vite 7, Redux Toolkit, React Router 7, Tailwind CSS 4, recharts, axios, react-markdown, lucide-react |
 | **API server** (`server/`) | Node.js, Express 5, MongoDB (Mongoose), JWT auth, bcryptjs, multer uploads, nodemailer, express-rate-limit |
-| **AI service** (`python/`) | FastAPI, Uvicorn, ChromaDB, sentence-transformers (`all-MiniLM-L6-v2`), faster-whisper, Groq / Gemini or Ollama, BeautifulSoup scraper |
+| **AI service** (`python/`) | FastAPI, Uvicorn, ChromaDB, sentence-transformers (`all-MiniLM-L6-v2`), faster-whisper, Cloudflare Workers AI / Groq / Gemini or Ollama, BeautifulSoup scraper |
 | **Mobile** (`mobile/`) | Expo, React Native, React Navigation, Redux Toolkit + redux-persist |
 | **Deployment** (`cloudflare/`) | Cloudflare Workers (static assets + a front-door Worker), Cloudflare Containers, R2, Cron Triggers, GitHub Actions |
 
@@ -130,13 +130,14 @@ UniAssist puts every routine student interaction with the university behind one 
                  └──────────────┘        │  (3000)      │        │   │                    │
                                          └──────────────┘        │   ▼                    │
                                                                  │  ChromaDB vector store │
-                                                                 │  + Ollama/Groq/Gemini  │
+                                                                 │  + LLM (Workers AI /   │
+                                                                 │  Groq / Gemini/Ollama) │
                                                                  └────────────────────────┘
 ```
 
-- The **client** talks to the Node **server** for auth, chats, issues, notifications, and admin data, and directly to the **Python** service for admin vector-DB operations.
+- The **client** (web and mobile) talks only to the Node **server** — auth, chats, issues, notifications and admin data. Admin knowledge-base operations go through the server's admin proxy (`/api/admin/kb/*`); the browser never calls the Python service.
 - The **server** proxies chat and voice requests to the Python `/ask` and `/transcribe` endpoints, attaching trimmed conversation history and user context.
-- The **Python** service performs retrieval + generation and calls back to Node's internal endpoints to verify admin JWTs and flag abusive users.
+- The **Python** service performs retrieval + generation. It accepts only requests carrying the shared `INTERNAL_SECRET` (admin calls also carry the admin's id from Node), and calls back to Node's internal endpoint to flag abusive users.
 - In production the same three parts run on Cloudflare behind one Worker — see [Deploying to Cloudflare](#-deploying-to-cloudflare).
 
 ## 🚀 Getting Started
@@ -210,6 +211,7 @@ CLIENT_URL=http://localhost:5173
 # R2_ACCESS_KEY_ID=<r2-access-key>
 # R2_SECRET_ACCESS_KEY=<r2-secret>
 # R2_BUCKET=uniassist-uploads
+# R2_ENDPOINT=<optional, defaults to the account's R2 endpoint>
 ```
 
 </details>
@@ -222,13 +224,16 @@ CLIENT_URL=http://localhost:5173
 INTERNAL_SECRET=<same-as-server-INTERNAL_SECRET>
 NODE_INTERNAL_URL=http://localhost:3000
 
-# LLM backend switch: false = cloud (Groq → Gemini), true = local Ollama
+# LLM backend switch: false = cloud (Workers AI → Groq → Gemini), true = local Ollama
 USE_LOCAL_LLM=false
 # Local (used only when USE_LOCAL_LLM=true)
 OLLAMA_HOST=http://localhost:11434
 OLLAMA_MODEL=llama3.2:3b
 # Cloud (used only when USE_LOCAL_LLM=false)
-CLOUD_LLM_ORDER=groq,gemini
+# Providers with no key are skipped (default order: cloudflare,groq,gemini)
+CLOUD_LLM_ORDER=cloudflare,groq,gemini
+# CLOUDFLARE_ACCOUNT_ID=<cloudflare-account-id>
+# CLOUDFLARE_AI_TOKEN=<workers-ai-token>
 GROQ_API_KEY=<optional-groq-key>
 GROQ_MODEL=openai/gpt-oss-120b
 GEMINI_API_KEY=<optional-gemini-key>
@@ -282,7 +287,7 @@ python run.py server   # start the API
 
 # API server — Express on http://localhost:3000
 cd server
-npm run server         # dev (nodemon)  |  npm start for production
+npm run server         # dev (restarts on changes)  |  npm start for production
 
 # Web client — Vite on http://localhost:5173
 cd client
@@ -416,7 +421,7 @@ UniAssist/
 ├── cloudflare/             # Worker + container config for Cloudflare
 ├── .github/
 │   ├── assets/             # README images
-│   └── workflows/          # deploy-cloudflare.yml ("Deploy to Cloudflare")
+│   └── workflows/          # ci.yml (tests, lint, build) + deploy-cloudflare.yml
 ├── LICENSE                 # MIT
 └── README.md
 ```

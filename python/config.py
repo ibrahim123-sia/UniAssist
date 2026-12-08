@@ -185,7 +185,7 @@ BATCH_SIZE = 100                        # Chunks processed at a time during buil
 # LLM (LARGE LANGUAGE MODEL) SETTINGS
 # =============================================================
 # One switch picks the backend — USE_LOCAL_LLM in python/.env:
-#   false -> cloud (default): Groq, then Gemini, in CLOUD_LLM_ORDER
+#   false -> cloud (default): Workers AI, Groq, then Gemini, in CLOUD_LLM_ORDER
 #            (needs GROQ_API_KEY and/or GEMINI_API_KEY)
 #   true  -> local Ollama daemon at OLLAMA_HOST (no cloud calls). Install
 #            Ollama, run `ollama pull llama3.2:3b` (or set OLLAMA_MODEL /
@@ -255,9 +255,9 @@ CLOUDFLARE_USAGE_FILE = os.getenv(
     "CLOUDFLARE_USAGE_FILE", os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "cloudflare_usage.json")
 )
 
-# Define fallback order for cloud LLMs. Groq is primary (preferred for answer
-# quality and instruction-following); Gemini is the last-resort fallback if
-# every Groq key is exhausted. Override via the CLOUD_LLM_ORDER env var.
+# Fallback order for cloud LLMs: Cloudflare Workers AI while its free daily
+# budget lasts, then Groq, then Gemini as the last resort. Providers without
+# keys are skipped. Override via the CLOUD_LLM_ORDER env var.
 CLOUD_LLM_ORDER = [
     m.strip().lower()
     for m in os.getenv("CLOUD_LLM_ORDER", "cloudflare,groq,gemini").split(",")

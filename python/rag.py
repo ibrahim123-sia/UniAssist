@@ -8,7 +8,7 @@ Pipeline:
            -> Answer (+ up to 3 sources, returned separately from the text)
 
 LLM backend is selected by `config.USE_LOCAL_LLM`:
-  false -> cloud (default): the providers in CLOUD_LLM_ORDER, Groq first
+  false -> cloud (default): the providers in CLOUD_LLM_ORDER (Workers AI, Groq, Gemini)
            (GROQ_API_KEY, optional GROQ_API_KEY_2 failover) then Gemini
            (GEMINI_API_KEY); each call is capped by CLOUD_LLM_TIMEOUT
   true  -> local Ollama daemon (OLLAMA_HOST / OLLAMA_MODEL, OLLAMA_TIMEOUT)
