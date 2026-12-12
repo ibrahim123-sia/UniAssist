@@ -42,8 +42,13 @@
   },
 
   // Uploads (issue attachments, avatars, event posters) and the ChromaDB
-  // snapshot (kb/chroma_db.tar.gz). Create it first: npx wrangler r2 bucket create uniassist-uploads
-  "r2_buckets": [{ "binding": "UPLOADS", "bucket_name": "uniassist-uploads" }],
+  // snapshot (kb/chroma_db.tar.gz) are stored in R2. The binding stays off
+  // until R2 is enabled on the account (Dashboard -> R2 -> Enable) and the
+  // bucket exists; the API server then keeps files on its own disk, which is
+  // wiped when the container sleeps. To turn it on, uncomment the line below,
+  // create the bucket, and add the R2_* secrets:
+  //   npx wrangler r2 bucket create uniassist-uploads
+  // "r2_buckets": [{ "binding": "UPLOADS", "bucket_name": "uniassist-uploads" }],
 
   // SLA escalation check (was a 30-minute in-process timer). Daily, not
   // hourly: every run wakes the API server for its sleepAfter (src/index.js),

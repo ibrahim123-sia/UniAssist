@@ -152,6 +152,9 @@ function withClientIp(request) {
 const isPrivateUpload = (key) => /^uploads\/+issues(\/|$)/i.test(key);
 
 async function serveUpload(request, env, url) {
+  // No R2 binding yet (storage not enabled on the account): let the API
+  // server answer, as it does for private attachments.
+  if (!env.UPLOADS) return null;
   let key;
   try {
     key = decodeURIComponent(url.pathname.slice(1)); // "uploads/listings/<file>"
