@@ -15,7 +15,7 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_SERVER_URL": "http://192.168.100.31:3000"
+        "EXPO_PUBLIC_SERVER_URL": "https://uniassist-api.syedibrahimali.workers.dev"
       },
       "channel": "preview"
     },
