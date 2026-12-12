@@ -67,11 +67,11 @@
   "vars": {
     // This Worker's own public URL, e.g. https://uniassist-api.<you>.workers.dev
     // or https://api.your-domain.com (no trailing slash).
-    "PUBLIC_URL": "https://uniassist-api.syedibrahimaliagent.workers.dev",
+    "PUBLIC_URL": "https://uniassist-api.syedibrahimali.workers.dev",
     // The web app's URL(s), comma-separated (CORS allow-list + email links).
-    "CLIENT_URL": "https://uniassist-web.syedibrahimaliagent.workers.dev",
+    "CLIENT_URL": "https://uniassist-web.syedibrahimali.workers.dev",
     // Cloudflare account id (R2 endpoint) and the bucket above.
-    "R2_ACCOUNT_ID": "75dceb530fcd913f3f41d593d699eed8",
+    "R2_ACCOUNT_ID": "4332134c34daf9571750f9994bfff95c",
     "R2_BUCKET": "uniassist-uploads",
     // Workers AI first (free daily neurons, needs the CLOUDFLARE_AI_TOKEN
     // secret; skipped without it), then Groq, then Gemini.
