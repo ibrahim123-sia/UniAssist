@@ -1,9 +1,11 @@
 node_modules/
 .expo/
 dist/
+dist-verify/
 web-build/
 .env
 .env.local
+credentials.json
 *.log
 npm-debug.*
 android/

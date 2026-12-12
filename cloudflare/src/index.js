@@ -34,9 +34,10 @@ const trimSlash = (url) => String(url || "").replace(/\/+$/, "");
 
 export class ApiServer extends Container {
   defaultPort = 3000;
-  // Short, because the hourly cron wakes it: ~10 min awake per hour instead
-  // of never sleeping. Memory is billed for every minute it is awake.
-  sleepAfter = "10m";
+  // Short, because the hourly cron wakes it and memory is billed for every
+  // minute it is awake. 2 min per hourly run keeps the cron inside the
+  // Workers Paid memory allowance (25 GiB-hours/month account-wide).
+  sleepAfter = "2m";
 
   constructor(ctx, env) {
     super(ctx, env);
@@ -69,7 +70,10 @@ export class ApiServer extends Container {
 
 export class AiService extends Container {
   defaultPort = 8000;
-  sleepAfter = "30m";
+  // 4 GiB awake is the main cost: the plan includes 25 GiB-hours/month, i.e.
+  // only ~6.25 h of AI uptime. 2 min after the last request keeps a light
+  // demo inside that allowance; raise it for a smoother (and billable) UX.
+  sleepAfter = "2m";
   // Host "localhost", path "/health" (a bare "health" would be the host).
   pingEndpoint = "localhost/health";
 

@@ -41,6 +41,40 @@ production deployment, serve the API over `https://` and remove that setting.
 (Expo Go and debug builds allow http already.) On Cloudflare the API is the
 backend Worker's URL, e.g. `EXPO_PUBLIC_SERVER_URL=https://uniassist-api.<you>.workers.dev`.
 
+### Building an Android APK
+
+`eas.json` defines a **preview** profile that produces an installable APK. The
+API URL is baked at build time, so set it in both `mobile/.env` and the
+`preview.env.EXPO_PUBLIC_SERVER_URL` entry in `eas.json` to an address phones
+can reach (the LAN IP while developing, a public https URL for a release):
+
+```bash
+cd mobile
+eas build -p android --profile preview
+```
+
+The preview profile signs with the local `credentials.json` +
+`uniassist-release.jks` (both git-ignored) — keep that keystore safe, because
+updates must be signed with the same one. The **production** profile builds an
+AAB for the Play Store.
+
+### Publishing updates over the air (no reinstall)
+
+Builds made from these profiles include `expo-updates` and are tied to the
+`preview` / `production` channel. After changing JavaScript, styles, text or
+assets — no native dependency or permission changes — publish an update:
+
+```bash
+cd mobile
+eas update --branch preview --message "what changed"
+```
+
+An installed app checks for updates on launch, downloads them in the background
+and applies them on the next start. The APK does **not** need to be downloaded
+again. If a native dependency, permission, SDK or native `app.json` setting
+changes, bump `expo.version` and create a new build: updates only apply to
+builds with the same runtime version.
+
 ## What students can do
 
 The bottom tabs are Chats · Issues · Jobs · Scholarships · Events · Profile. Every
@@ -78,8 +112,16 @@ is in the foreground).
 - **Jobs / Scholarships**: published listings (`GET /api/listings?kind=job|scholarship`)
   with search, "Closes in N days" / "Closed" badge, an Open / "Show closed" toggle
   (`includeExpired=true`, same as the web) and a detail view with an Apply button.
+  Each listing can show a personal match score (skills, CGPA, eligibility reasons
+  and missing skills) and be saved for later.
 - **Events**: published events (`GET /api/listings?kind=event`), Upcoming by default
   or Past (`past=true`), with poster, date, time, venue, organizer and Register.
+- **Career tools** (Profile → Career profile / My applications, and the Career
+  Assistant): edit the career profile (semester, CGPA, skills, interests, cities,
+  job types, English test, MS-abroad plans), track applications through
+  Preparing → Applied → Interview → Offer / Not selected / Withdrawn, and ask the
+  AI assistant to prepare applications, review a CV against a listing, draft
+  answers or run a mock interview (shared with the web's career pages).
 - **Profile**: display name, avatar (JPG/PNG/GIF/WebP, max 2 MB; upload shows its
   progress), password change, Day Desk (light, default) / Night Desk (dark) theme
   with the same colors and Manrope font as the web.
@@ -101,6 +143,9 @@ src/
 └── utils/        validation (MAJU student email rule), toast
 ```
 
-No icon/splash images are checked in, so `app.json` uses Expo's defaults; add
-`icon`, `splash.image` and `android.adaptiveIcon.foregroundImage` before building
-a store binary.
+`assets/` contains the app icon (`icon.png`), the Android adaptive-icon
+foreground (`adaptive-icon.png`) and the splash mark (`splash-icon.png`), all
+generated from the web app's blue "M" logo. They are wired into `app.json`
+(`icon`, `splash.image`, `android.adaptiveIcon.foregroundImage`), so APK and store
+builds pick them up. Changing an icon is a native asset change: it needs a new
+build, not an OTA update.

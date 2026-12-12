@@ -5,22 +5,33 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
+    "icon": "./assets/icon.png",
     "splash": {
+      "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
       "backgroundColor": "#3B63E8"
     },
     "assetBundlePatterns": [
       "**/*"
     ],
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "edu.maju.uniassist"
     },
     "android": {
       "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#3B63E8"
       },
-      "package": "edu.maju.uniassist"
+      "package": "edu.maju.uniassist",
+      "versionCode": 3,
+      "permissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS"
+      ]
     },
     "plugins": [
       "expo-secure-store",
@@ -46,6 +57,15 @@
         }
       ],
       "expo-font"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "7034eb62-ca97-4e2f-a852-65a9af36f9c8"
+      }
+    },
+    "owner": "ibrahim-sia",
+    "updates": {
+      "url": "https://u.expo.dev/7034eb62-ca97-4e2f-a852-65a9af36f9c8"
+    }
   }
 }
