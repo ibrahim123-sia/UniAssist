@@ -34,8 +34,8 @@ const trimSlash = (url) => String(url || "").replace(/\/+$/, "");
 
 export class ApiServer extends Container {
   defaultPort = 3000;
-  // Short, because the hourly cron wakes it and memory is billed for every
-  // minute it is awake. 2 min per hourly run keeps the cron inside the
+  // Short, because the daily cron wakes it and memory is billed for every
+  // minute it is awake. 2 min per daily run keeps the cron inside the
   // Workers Paid memory allowance (25 GiB-hours/month account-wide).
   sleepAfter = "2m";
 
