@@ -42,13 +42,10 @@
   },
 
   // Uploads (issue attachments, avatars, event posters) and the ChromaDB
-  // snapshot (kb/chroma_db.tar.gz) are stored in R2. The binding stays off
-  // until R2 is enabled on the account (Dashboard -> R2 -> Enable) and the
-  // bucket exists; the API server then keeps files on its own disk, which is
-  // wiped when the container sleeps. To turn it on, uncomment the line below,
-  // create the bucket, and add the R2_* secrets:
-  //   npx wrangler r2 bucket create uniassist-uploads
-  // "r2_buckets": [{ "binding": "UPLOADS", "bucket_name": "uniassist-uploads" }],
+  // snapshot (kb/chroma_db.tar.gz) are stored in R2, so they survive a
+  // container sleep/redeploy (its disk is wiped). The bucket "uniassist" was
+  // created in the dashboard; the API server uploads with the R2_* S3 secrets.
+  "r2_buckets": [{ "binding": "UPLOADS", "bucket_name": "uniassist" }],
 
   // SLA escalation check (was a 30-minute in-process timer). Daily, not
   // hourly: every run wakes the API server for its sleepAfter (src/index.js),
@@ -72,7 +69,7 @@
     "CLIENT_URL": "https://uniassist-web.syedibrahimali.workers.dev",
     // Cloudflare account id (R2 endpoint) and the bucket above.
     "R2_ACCOUNT_ID": "4332134c34daf9571750f9994bfff95c",
-    "R2_BUCKET": "uniassist-uploads",
+    "R2_BUCKET": "uniassist",
     // Workers AI first (free daily neurons, needs the CLOUDFLARE_AI_TOKEN
     // secret; skipped without it), then Groq, then Gemini.
     "CLOUD_LLM_ORDER": "cloudflare,groq,gemini",
