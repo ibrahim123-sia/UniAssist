@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { View, Text, TextInput, Alert } from "react-native";
+import { View, Text, TextInput, Alert, KeyboardAvoidingView, Platform, ScrollView } from "react-native";
 import { useDispatch } from "react-redux";
 import { Button } from "../../components/Button";
 import { useTheme } from "../../hooks/useTheme";
@@ -66,30 +66,37 @@ export default function OtpVerifyScreen({ navigation, route }: any) {
     }
   };
 
+  // Small phones + an open keyboard used to hide the Verify button: the form
+  // now scrolls and avoids the keyboard, like the sign-in and register screens.
   return (
-    <View style={{ flex: 1, padding: 24, paddingTop: 80, backgroundColor: C.bg }}>
-      <Text style={{ color: C.text, fontSize: 22, fontWeight: "800" }}>Verify your email</Text>
-      <Text style={{ color: C.muted, marginTop: 6 }}>
-        Enter the 6-digit code sent to {email}. It expires in 5 minutes, so check your spam folder too.
-      </Text>
-      <TextInput
-        value={otp} onChangeText={(v) => setOtp(v.replace(/\D/g, ""))}
-        keyboardType="number-pad" maxLength={6} autoComplete="one-time-code"
-        placeholder="••••••" placeholderTextColor={C.placeholder}
-        style={{
-          backgroundColor: C.inputBg, color: C.text, borderColor: C.inputBorder, borderWidth: 1,
-          borderRadius: 12, padding: 14, marginTop: 24, marginBottom: 16,
-          fontSize: 20, textAlign: "center", letterSpacing: 8,
-        }}
-      />
-      <Button title="Verify" onPress={onVerify} loading={loading} loadingTitle="Verifying…" />
-      <Button
-        title={cooldown > 0 ? `Resend code in ${cooldown}s` : "Resend code"}
-        onPress={onResend} loading={resending} disabled={cooldown > 0}
-        variant="ghost" style={{ marginTop: 12 }}
-      />
-      <Button title="Back to sign in" onPress={() => navigation.navigate("Login")}
-        variant="ghost" style={{ marginTop: 12 }} />
-    </View>
+    <KeyboardAvoidingView
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      style={{ flex: 1, backgroundColor: C.bg }}
+    >
+      <ScrollView contentContainerStyle={{ padding: 24, paddingTop: 80 }} keyboardShouldPersistTaps="handled">
+        <Text style={{ color: C.text, fontSize: 22, fontWeight: "800" }}>Verify your email</Text>
+        <Text style={{ color: C.muted, marginTop: 6 }}>
+          Enter the 6-digit code sent to {email}. It expires in 5 minutes, so check your spam folder too.
+        </Text>
+        <TextInput
+          value={otp} onChangeText={(v) => setOtp(v.replace(/\D/g, ""))}
+          keyboardType="number-pad" maxLength={6} autoComplete="one-time-code"
+          placeholder="••••••" placeholderTextColor={C.placeholder}
+          style={{
+            backgroundColor: C.inputBg, color: C.text, borderColor: C.inputBorder, borderWidth: 1,
+            borderRadius: 12, padding: 14, marginTop: 24, marginBottom: 16,
+            fontSize: 20, textAlign: "center", letterSpacing: 8,
+          }}
+        />
+        <Button title="Verify" onPress={onVerify} loading={loading} loadingTitle="Verifying…" />
+        <Button
+          title={cooldown > 0 ? `Resend code in ${cooldown}s` : "Resend code"}
+          onPress={onResend} loading={resending} disabled={cooldown > 0}
+          variant="ghost" style={{ marginTop: 12 }}
+        />
+        <Button title="Back to sign in" onPress={() => navigation.navigate("Login")}
+          variant="ghost" style={{ marginTop: 12 }} />
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
