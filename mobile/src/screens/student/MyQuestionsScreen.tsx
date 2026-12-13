@@ -2,8 +2,8 @@ import React, { useCallback, useState } from "react";
 import { View, Text, FlatList, RefreshControl, ActivityIndicator } from "react-native";
 import moment from "moment";
 import { HelpCircle } from "lucide-react-native";
+import { useFocusEffect } from "@react-navigation/native";
 import { useTheme } from "../../hooks/useTheme";
-import { useFocusPolling } from "../../hooks/useFocusPolling";
 import { Card } from "../../components/Card";
 import { tone, type Tone } from "../../theme/palette";
 import { EmptyState } from "../../components/EmptyState";
@@ -16,7 +16,7 @@ export default function MyQuestionsScreen() {
   const { C } = useTheme();
   const [questions, setQuestions] = useState<StudentQuestion[]>([]);
   const [loaded, setLoaded] = useState(false);
-  // Only a pull shows the spinner, not the background poll.
+  // Only a pull shows the spinner.
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -31,7 +31,9 @@ export default function MyQuestionsScreen() {
       setLoaded(true);
     }
   }, []);
-  useFocusPolling(load, 30000);
+  // Focus + pull-to-refresh only (no timer): each request wakes the API
+  // container on Cloudflare, and a 30-second poll kept it awake indefinitely.
+  useFocusEffect(useCallback(() => { load(); }, [load]));
 
   const onRefresh = async () => {
     setRefreshing(true);

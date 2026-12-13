@@ -4,7 +4,12 @@ import { useDispatch, useSelector } from "react-redux";
 import { fetchUnreadCount } from "../redux/slices/notificationSlice";
 import type { AppDispatch, RootState } from "../redux/store";
 
-const POLL_MS = 30000;
+// 5 minutes, not 30 seconds: on Cloudflare every request wakes the API
+// container and it is billed for at least its 2-minute idle timeout, so a
+// 30-second poll kept the container (and its billable memory) awake for as
+// long as the app stayed open. The badge also refreshes on launch and when
+// the app returns to the foreground (see the AppState listener below).
+const POLL_MS = 5 * 60 * 1000;
 
 // One app-wide poll for the bell badge (the bell is rendered in every tab
 // header, so polling there ran one interval per mounted tab). Paused while

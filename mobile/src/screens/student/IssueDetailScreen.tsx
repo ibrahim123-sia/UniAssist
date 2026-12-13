@@ -45,7 +45,11 @@ export default function IssueDetailScreen({ route }: any) {
 
   // A different id (e.g. opened from a notification) must not show the old issue.
   useEffect(() => { setIssue(null); setError(null); }, [id]);
-  useFocusPolling(load, 20000);
+  // This one stays live (a staff reply should appear while the student waits
+  // for it), but at 60 seconds instead of 20: each poll keeps the API
+  // container awake for its 2-minute idle timeout on Cloudflare, which is
+  // billable memory. 60 s halves that without making the thread feel stale.
+  useFocusPolling(load, 60000);
 
   const onReply = async () => {
     const message = reply.trim();

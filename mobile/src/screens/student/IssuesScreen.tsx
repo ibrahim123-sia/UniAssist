@@ -2,8 +2,8 @@ import React, { useCallback, useState } from "react";
 import { View, Text, FlatList, RefreshControl, ActivityIndicator } from "react-native";
 import { useDispatch, useSelector } from "react-redux";
 import { Plus, AlertCircle } from "lucide-react-native";
+import { useFocusEffect } from "@react-navigation/native";
 import { useTheme } from "../../hooks/useTheme";
-import { useFocusPolling } from "../../hooks/useFocusPolling";
 import { fetchMyIssues } from "../../redux/slices/issueSlice";
 import { IssueCard } from "../../components/IssueCard";
 import { Button } from "../../components/Button";
@@ -17,11 +17,14 @@ export default function IssuesScreen({ navigation }: any) {
   const userId = useSelector((s: RootState) => s.auth.user?._id);
   // Only this student's queued issues (another account's never show here).
   const outbox = useSelector((s: RootState) => s.outbox.items).filter((i) => !i.userId || i.userId === userId);
-  // Only a pull shows the refresh spinner, not the background poll.
+  // Only a pull shows the refresh spinner.
   const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(() => { dispatch(fetchMyIssues()); }, [dispatch]);
-  useFocusPolling(load, 20000);
+  // Refresh when the screen is opened rather than on a timer: every request
+  // wakes the API container on Cloudflare (billed memory), and a pull-to-refresh
+  // is one tap away. A 20-second poll used to keep it awake the whole time.
+  useFocusEffect(useCallback(() => { load(); }, [load]));
 
   const onRefresh = async () => {
     setRefreshing(true);
