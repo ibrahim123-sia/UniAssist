@@ -15,7 +15,7 @@ import EventsScreen from "../screens/student/EventsScreen";
 import ProfileScreen from "../screens/common/ProfileScreen";
 import { useTheme } from "../hooks/useTheme";
 import type { Palette } from "../theme/palette";
-import { tabScreenOptions, tabBarSpace } from "./tabOptions";
+import { tabScreenOptions, tabBarSpace, TAB_ICON_SIZE } from "./tabOptions";
 
 const Tab = createBottomTabNavigator();
 
@@ -25,11 +25,11 @@ type IconType = LucideIcon;
 // divider), so the current tab is obvious without a heavy fill.
 const TabIcon = ({ Icon, focused, color, C }: { Icon: IconType; focused: boolean; color: string; C: Palette }) => (
   <View style={{
-    width: 34, height: 26, borderRadius: 13,
+    width: 42, height: 30, borderRadius: 15,
     alignItems: "center", justifyContent: "center",
     backgroundColor: focused ? C.navActiveBg : "transparent",
   }}>
-    <Icon color={color} size={17} />
+    <Icon color={color} size={TAB_ICON_SIZE} />
   </View>
 );
 
@@ -51,7 +51,7 @@ export default function StudentTabs() {
       <Tab.Screen name="Jobs" component={JobsScreen}
         options={{ tabBarIcon: icon(Briefcase) }} />
       <Tab.Screen name="Scholarships" component={ScholarshipsScreen}
-        options={{ tabBarLabel: "Scholarship", tabBarIcon: icon(Award) }} />
+        options={{ tabBarLabel: "Awards", tabBarIcon: icon(Award) }} />
       <Tab.Screen name="Events" component={EventsScreen}
         options={{ tabBarIcon: icon(Calendar) }} />
       <Tab.Screen name="Profile" component={ProfileScreen}
