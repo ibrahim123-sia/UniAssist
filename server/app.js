@@ -57,6 +57,18 @@ export function createApp() {
     next();
   });
 
+  // API replies are per-user, so no HTTP cache may keep them: a stored ETag
+  // makes React Native's OkHttp add If-None-Match, the server answers 304 with
+  // an empty body, and axios hands that to the app as an error - every screen
+  // that was loaded once (chats, listings, issues) then looked empty until a
+  // reinstall. Disabling the validator and marking /api no-store keeps every
+  // call a real 200.
+  app.set("etag", false);
+  app.use((req, res, next) => {
+    if (req.path.startsWith("/api/")) res.set("Cache-Control", "no-store");
+    next();
+  });
+
   // Small default body limit. The voice routes (base64 audio) skip it here and
   // apply their own larger parser in messageRoutes.js.
   const AUDIO_ROUTES = new Set(["/api/message/voice", "/api/message/transcribe"]);

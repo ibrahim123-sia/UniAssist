@@ -34,6 +34,10 @@ client.interceptors.request.use((config) => {
   if (currentToken && config.headers) {
     (config.headers as any).Authorization = currentToken;
   }
+  // Every reply here is per-user. Without this, Android's OkHttp cache stores
+  // a response, revalidates it with If-None-Match, and a 304 (empty body)
+  // reaches the app as an error - lists that had loaded once stayed empty.
+  if (config.headers) (config.headers as any)["Cache-Control"] = "no-store";
   return config;
 });
 

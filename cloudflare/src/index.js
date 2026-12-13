@@ -139,12 +139,31 @@ export class AiService extends Container {
 
 // The visitor's IP for the server's rate limits. Overwritten, not appended,
 // so a client can't spoof it.
-function withClientIp(request) {
+function withClientIp(request, pathname = "") {
   const headers = new Headers(request.headers);
   const ip = request.headers.get("CF-Connecting-IP");
   if (ip) headers.set("X-Forwarded-For", ip);
   else headers.delete("X-Forwarded-For");
+  // API replies are per-user, so a conditional request must never be answered
+  // with 304: React Native's OkHttp caches a response, sends If-None-Match on
+  // the next call, and axios reports the empty 304 as a failure (screens that
+  // had loaded once then appeared empty). Always ask the server for the body.
+  if (pathname.startsWith("/api/")) {
+    headers.delete("if-none-match");
+    headers.delete("if-modified-since");
+  }
   return headers;
+}
+
+// Pair of the above on the way out: a cached per-user reply would be served to
+// the next caller, and a stored ETag would restart the 304 loop.
+function withNoStore(response, pathname) {
+  if (!pathname.startsWith("/api/")) return response;
+  const out = new Response(response.body, response);
+  out.headers.set("Cache-Control", "no-store");
+  out.headers.delete("ETag");
+  out.headers.delete("Last-Modified");
+  return out;
 }
 
 // Complaint attachments are private: never served from R2 here, the API
@@ -200,11 +219,14 @@ export default {
         return Response.json({ success: false, message: "Not found" }, { status: 404 });
       }
       url.pathname = url.pathname.slice(3) || "/";
-      const forwarded = new Request(url, new Request(request, { headers: withClientIp(request) }));
+      const forwarded = new Request(url, new Request(request, { headers: withClientIp(request, url.pathname) }));
       return getContainer(env.AI_SERVICE).fetch(forwarded);
     }
 
-    return getContainer(env.API_SERVER).fetch(new Request(request, { headers: withClientIp(request) }));
+    const response = await getContainer(env.API_SERVER).fetch(
+      new Request(request, { headers: withClientIp(request, url.pathname) })
+    );
+    return withNoStore(response, url.pathname);
   },
 
   // Cron Trigger: background jobs that used to run on in-process timers.
