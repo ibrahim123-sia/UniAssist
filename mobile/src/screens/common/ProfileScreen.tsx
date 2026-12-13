@@ -9,6 +9,7 @@ import { Avatar } from "../../components/Avatar";
 import { Card } from "../../components/Card";
 import { Button } from "../../components/Button";
 import { Input } from "../../components/Input";
+import { UpdateCard } from "../../components/UpdateCard";
 import { logout, setUser, startSession, type User } from "../../redux/slices/authSlice";
 import { toggleTheme } from "../../redux/slices/themeSlice";
 import { apiUpdateProfile, apiChangePassword, type PickedFile } from "../../api/profile";
@@ -231,6 +232,8 @@ export default function ProfileScreen({ navigation }: any) {
         <Input label="Confirm new password" value={confirmPassword} onChangeText={setConfirmPassword} secureTextEntry />
         <Button title="Update password" onPress={onChangePassword} loading={changingPw} loadingTitle="Updating…" />
       </Card>
+
+      <UpdateCard />
 
       <Button
         title={`Theme: ${isDark ? "Dark" : "Light"}`}
