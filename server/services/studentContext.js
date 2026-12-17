@@ -1,5 +1,6 @@
 import Issue from "../models/Issue.js";
 import Application from "../models/Application.js";
+import Listing from "../models/Listing.js";
 import { detectListingQuery } from "./listingChat.js";
 
 // What the chatbot knows about the signed-in student: their account, career
@@ -10,6 +11,7 @@ import { detectListingQuery } from "./listingChat.js";
 
 const MAX_ISSUES = 10;
 const MAX_APPLICATIONS = 10;
+const MAX_SAVED = 10;
 
 // Questions that are clearly about the student's own account or records
 // (English + Roman Urdu).
@@ -20,10 +22,11 @@ const SELF_RE = new RegExp(
     String.raw`\babout\s+me\b`,
     String.raw`\b(?:know|tell)\b.*\babout\s+(?:me|myself)\b`,
     String.raw`\bmy\s+(?:\w+\s+)?applications?\b`,
-    String.raw`\bmy\s+(?:name|email|e-mail|profile|details|info|information|roll\s*(?:no|number|#)?|cgpa|gpa|skills?|interests?|cv|resume|account|issues?|complaints?|requests?|tickets?|career\s+profile)\b`,
+    String.raw`\bmy\s+(?:name|email|e-mail|profile|details|info|information|roll\s*(?:no|number|#)?|cgpa|gpa|skills?|interests?|cv|resume|account|issues?|complaints?|requests?|tickets?|career\s+profile|saved(?:\s+\w+)?|bookmarks?|reminders?)\b`,
+    String.raw`\b(?:what|which)\b.*\bi\s+(?:have\s+)?saved\b`,
     String.raw`\b(?:main|mein|mai|me)\s+(?:kaun|kon)\s+(?:hoon|hun|hu|hon)\b`,
     String.raw`\bmujhe\s+(?:jante|jaante|janta|jaanta)\b`,
-    String.raw`\bmer[aeiy]\s+(?:naam|name|email|roll|cgpa|gpa|profile|details|maloomat|info|skills?|account|applications?|issues?|complaints?|requests?|bare|baare)\b`,
+    String.raw`\bmer[aeiy]\s+(?:naam|name|email|roll|cgpa|gpa|profile|details|maloomat|info|skills?|account|applications?|issues?|complaints?|requests?|saved|bare|baare)\b`,
   ].join("|"),
   "i"
 );
@@ -35,9 +38,9 @@ const WEAK_SELF_RE = /\b(?:my|mera|meri|mere)\s+(?:program(?:me)?|degree|semeste
 const UNIVERSITY_TOPIC_RE =
   /\b(?:fees?|fee\s+structure|tuition|credit|courses?|subjects?|syllabus|outline|timetable|time\s*table|schedule|exams?|result|admission|scholarships?|deadline|faculty|teachers?|hod|hostel|transport|library|semester\s+break|holidays?|convocation|kab|when|where|kahan)\b/i;
 
-// Asking about their own applications, even when a job/scholarship word is
-// in the sentence ("my job applications" is not a job search).
-const APPLICATION_RE = /\bapplications?\b|\bapplied\b/i;
+// Asking about their own applications or saved listings, even when a
+// job/scholarship word is in the sentence ("my saved jobs" is not a search).
+const APPLICATION_RE = /\bapplications?\b|\bapplied\b|\bsaved\b|\bbookmark/i;
 
 /** Is this a question about the student themself (not the university)? */
 export function isAboutStudent(text) {
@@ -59,9 +62,13 @@ const utcDay = (d) => fmt(d, { timeZone: "UTC" });
 const list = (arr) => (arr?.length ? arr.join(", ") : null);
 const line = (label, value) => (value === null || value === undefined || value === "" ? null : `${label}: ${value}`);
 
-/** The student's issues and applications, newest first. */
+/** The student's issues, applications and saved listings, newest first. */
 export async function loadStudentRecords(user) {
-  const [issues, applications] = await Promise.all([
+  const savedIds = [...(user.savedListings || [])]
+    .sort((a, b) => new Date(b.savedAt) - new Date(a.savedAt))
+    .slice(0, MAX_SAVED)
+    .map((s) => s.listing);
+  const [issues, applications, saved] = await Promise.all([
     Issue.find({ studentId: user._id })
       .sort({ updatedAt: -1 })
       .limit(MAX_ISSUES)
@@ -73,8 +80,13 @@ export async function loadStudentRecords(user) {
       .limit(MAX_APPLICATIONS)
       .select("snapshot status appliedAt interviewAt updatedAt")
       .lean(),
+    savedIds.length
+      ? Listing.find({ _id: { $in: savedIds }, status: "published" })
+          .select("kind title organization deadline eventDate")
+          .lean()
+      : [],
   ]);
-  return { issues, applications };
+  return { issues, applications, saved };
 }
 
 const studentLines = (user) => {
@@ -142,6 +154,15 @@ export function studentProfileText(user, records = null) {
     ].filter(Boolean).join(", ")
   );
 
+  const saved = (records.saved || []).map((l) =>
+    [
+      `- ${l.title}`,
+      l.organization ? `(${l.organization})` : null,
+      `[${l.kind}]`,
+      l.kind === "event" && l.eventDate ? `on ${utcDay(l.eventDate)}` : l.deadline ? `deadline ${utcDay(l.deadline)}` : null,
+    ].filter(Boolean).join(" ")
+  );
+
   return [
     "ACCOUNT",
     ...lines,
@@ -154,6 +175,9 @@ export function studentProfileText(user, records = null) {
     "",
     `TRACKED JOB / SCHOLARSHIP APPLICATIONS (latest ${MAX_APPLICATIONS})`,
     ...(applications.length ? applications : ["None."]),
+    "",
+    `SAVED JOBS / SCHOLARSHIPS / EVENTS (reminders on, latest ${MAX_SAVED})`,
+    ...(saved.length ? saved : ["None."]),
     "",
     `Today: ${day(new Date())}`,
   ].join("\n");
