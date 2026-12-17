@@ -36,6 +36,65 @@ async function getText(url) {
   return response.text();
 }
 
+// --- Link health -----------------------------------------------------------
+// Students open these links, so a posting whose page is gone must not show.
+// A browser User-Agent, because many sites answer scripts with 403.
+const BROWSER_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
+const LINK_TIMEOUT_MS = 10 * 1000;
+const LINK_CHECKS_AT_ONCE = 5;
+
+// "gone": the page answered 404/410 (the posting was removed). "down": no
+// answer at all (DNS, refused, timeout). "ok": anything else, including
+// 403/429, which sites send to scripts even when a browser gets the page.
+async function linkState(url) {
+  try {
+    const r = await fetch(url, {
+      redirect: "follow",
+      headers: { "User-Agent": BROWSER_UA, Accept: "text/html,*/*" },
+      signal: AbortSignal.timeout(LINK_TIMEOUT_MS),
+    });
+    r.body?.cancel?.().catch(() => {});
+    return r.status === 404 || r.status === 410 ? "gone" : "ok";
+  } catch {
+    return "down";
+  }
+}
+
+async function eachLimited(items, limit, fn) {
+  const queue = [...items];
+  await Promise.all(Array.from({ length: Math.min(limit, queue.length) }, async () => {
+    while (queue.length) await fn(queue.shift());
+  }));
+}
+
+// The Erasmus Mundus catalogue, where every programme can be looked up. A
+// programme whose own website is gone links here instead; the #fragment
+// keeps each listing's link unique.
+const ERASMUS_CATALOGUE = "https://www.eacea.ec.europa.eu/scholarships/erasmus-mundus-catalogue_en";
+const slug = (t) => String(t || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80);
+
+// Job boards: drop postings whose page is gone (they're then archived as
+// closed). Erasmus: point programmes with a dead website at the catalogue.
+async function checkLinks(src, postings) {
+  if (src.provider === "ical" || src.provider === "rss") return postings;
+  const dead = new Set();
+  await eachLimited(postings, LINK_CHECKS_AT_ONCE, async (p) => {
+    const url = p.sourceUrl || p.applyUrl;
+    if (!url) return;
+    const state = await linkState(url);
+    if (src.provider === "erasmus") {
+      if (state !== "ok") {
+        const link = `${ERASMUS_CATALOGUE}#${slug(p.title.replace(/^Erasmus Mundus:\s*/, ""))}`;
+        p.sourceUrl = link;
+        p.applyUrl = link;
+      }
+    } else if (state === "gone") {
+      dead.add(p);
+    }
+  });
+  return postings.filter((p) => !dead.has(p));
+}
+
 const cap = (value, key) => {
   if (value === null || value === undefined) return null;
   const text = String(value).trim();
@@ -270,7 +329,10 @@ const PROVIDERS = {
         employmentType: employmentType(p.typeOfEmployment?.label, p.name),
         description: [htmlToText(sections.jobDescription?.text), htmlToText(sections.companyDescription?.text)].filter(Boolean).join("\n\n"),
         requirements: htmlToText(sections.qualifications?.text) || null,
-        applyUrl: httpUrl(detail.applyUrl) || url,
+        // The posting page (it has the Apply button). detail.applyUrl
+        // ("...?oga=true") answers 403 to anyone without SmartRecruiters
+        // cookies, so it would open an error page.
+        applyUrl: url,
         sourceUrl: url,
         department: [p.department?.label, p.function?.label].filter(Boolean).join(", "),
       });
@@ -508,9 +570,10 @@ async function runSync(src, adminId) {
         (src.kind !== "job" || !src.pakistanOnly || isPakistanLocation(p.locations || [], p.location)) &&
         keywordMatch(src, p)
     );
-    result.matched = keep.length;
+    const live = await checkLinks(src, keep);
+    result.matched = live.length;
 
-    for (const posting of keep) {
+    for (const posting of live) {
       const externalId = String(posting.externalId);
       const existing = await Listing.findOne({ "source.sourceId": src._id, "source.externalId": externalId });
       if (existing) {
@@ -520,6 +583,11 @@ async function runSync(src, adminId) {
         existing.source.lastSeenAt = startedAt;
         existing.source.autoArchived = false;
         existing.markModified("source");
+        // Links come from the feed: keep them current (the text an admin
+        // edited is left alone).
+        const fresh = toListing(src, posting, adminId);
+        if (fresh.sourceUrl) existing.sourceUrl = fresh.sourceUrl;
+        if (fresh.applyUrl) existing.applyUrl = fresh.applyUrl;
         await existing.save();
         result.updated++;
         continue;

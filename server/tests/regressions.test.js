@@ -109,6 +109,41 @@ describe("listings", () => {
     assert.equal(l.source.pausedFrom, null);
   });
 
+  test("a posting whose page is gone (404) isn't listed; an existing one is closed", async () => {
+    fetchMock.on("GET", /greenhouse.*\/boards\/gone\//, () =>
+      json({
+        jobs: [
+          { id: 301, title: "Live Role", absolute_url: "https://boards.example.com/301", location: { name: "Karachi, Pakistan" }, content: "" },
+          { id: 302, title: "Removed Role", absolute_url: "https://boards.example.com/302", location: { name: "Karachi, Pakistan" }, content: "" },
+        ],
+      })
+    );
+    fetchMock.on("GET", /boards\.example\.com\/301/, () => new Response("<h1>Live Role</h1>", { status: 200 }));
+    fetchMock.on("GET", /boards\.example\.com\/302/, () => new Response("Not found", { status: 404 }));
+    const src = await ListingSource.create({ provider: "greenhouse", slug: "gone", name: "Gone Co", kind: "job", pakistanOnly: false });
+    const res = await http.post(`/api/admin/listing-sources/${src._id}/sync`, { token: admin.token });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    const titles = (await Listing.find({ "source.sourceId": src._id }).lean()).map((l) => l.title);
+    assert.deepEqual(titles, ["Live Role"]);
+  });
+
+  test("an Erasmus programme whose website is dead links to the EU catalogue", async () => {
+    const item = (id, title, link) =>
+      `<item><title>${title}</title><atom:id>https://www.eacea.ec.europa.eu/node/${id}</atom:id><link>${link}</link><category domain="Studies">Computing</category></item>`;
+    fetchMock.on("GET", /eacea\.ec\.europa\.eu\/node\/253\/rss_en/, () =>
+      new Response(`<rss><channel>${item(1, "Alive Programme", "https://alive.example.eu/")}${item(2, "Dead Programme", "https://dead.example.eu/")}</channel></rss>`, { status: 200 })
+    );
+    fetchMock.on("GET", /alive\.example\.eu/, () => new Response("ok", { status: 200 }));
+    // dead.example.eu has no handler: the request fails like an unreachable site.
+    const src = await ListingSource.create({ provider: "erasmus", slug: "erasmus-test", name: "Erasmus", kind: "scholarship", pakistanOnly: false, keywords: [] });
+    const res = await http.post(`/api/admin/listing-sources/${src._id}/sync`, { token: admin.token });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    const byTitle = Object.fromEntries((await Listing.find({ "source.sourceId": src._id }).lean()).map((l) => [l.title, l]));
+    assert.equal(byTitle["Erasmus Mundus: Alive Programme"].sourceUrl, "https://alive.example.eu/");
+    assert.match(byTitle["Erasmus Mundus: Dead Programme"].sourceUrl, /erasmus-mundus-catalogue_en#dead-programme$/);
+    assert.equal(byTitle["Erasmus Mundus: Dead Programme"].applyUrl, byTitle["Erasmus Mundus: Dead Programme"].sourceUrl);
+  });
+
   test("an iCal feed adds upcoming events", async () => {
     const ics = [
       "BEGIN:VCALENDAR",

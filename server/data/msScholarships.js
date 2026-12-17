@@ -20,7 +20,7 @@ export const MS_SCHOLARSHIPS = [
       "Pakistani citizens with 16 years of education (a 4-year Bachelor's) by the time the program starts. The GRE General Test is usually required. Applicants commit to return to Pakistan after the degree.",
     description:
       "Pakistan's largest Fulbright program, run by USEFP, for a Master's or PhD at a US university. One application covers placement in several universities.",
-    url: "https://www.usefpakistan.org/",
+    url: "https://foreign.fulbrightonline.org/about/foreign-student-program",
   },
   {
     title: "Chevening Scholarship (one-year Master's in the UK)",
@@ -87,7 +87,9 @@ export const MS_SCHOLARSHIPS = [
     eligibility:
       "A Bachelor's degree, usually under 35 for a Master's. Apply through a Chinese university (Type B) or the Embassy/HEC route (Type A); each has its own deadline.",
     description: "China's government scholarship for international students, with many English-taught Master's programs in engineering, computer science and business.",
-    url: "https://www.campuschina.org/",
+    // campuschina.org and csc.edu.cn refuse visitors from Pakistan (HTTP 412);
+    // HEC announces the CSC nominations on its scholarships page.
+    url: "https://www.hec.gov.pk/english/scholarshipsgrants/Pages/default.aspx",
   },
   {
     title: "Korean Government Scholarship Program (GKS) — Graduate",
