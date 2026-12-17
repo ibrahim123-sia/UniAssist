@@ -9,26 +9,26 @@
 
 # --- Use CPU-only PyTorch (no NVIDIA/CUDA) ---
 --extra-index-url https://download.pytorch.org/whl/cpu
-torch==2.10.0
+torch==2.16.0
 
 # --- Web Scraping ---
 requests==2.34.2              # HTTP requests (fetching web pages, Node webhooks, Gemini)
-beautifulsoup4==4.12.2        # HTML parsing
-lxml==6.1.0                   # Fast XML/HTML parser (used by BeautifulSoup)
+beautifulsoup4==4.15.0        # HTML parsing
+lxml==6.2.1                   # Fast XML/HTML parser (used by BeautifulSoup)
 
 # --- Vector Database ---
-chromadb==1.4.1               # Vector database for semantic search
+chromadb==1.5.9               # Vector database for semantic search
 # chromadb's open advisories have no fixed release and only affect Chroma's
 # HTTP server mode; this service uses the embedded PersistentClient (no Chroma
 # server is ever started), so the pin is kept at the tested version.
 
 # --- Embeddings ---
-sentence-transformers==5.7.0  # Text-to-vector embedding models
-huggingface-hub==1.8.0        # Model downloads from HuggingFace
+sentence-transformers==6.3.0  # Text-to-vector embedding models
+huggingface-hub==2.8.0        # Model downloads from HuggingFace
 
 # --- LLM (AI Model) ---
-ollama==0.6.2                 # Local Llama 3.2 via Ollama daemon (http://localhost:11434) — used when USE_LOCAL_LLM=true
-groq==1.0.0                   # Cloud LLM (primary when USE_LOCAL_LLM=false); needs reasoning_effort support for gpt-oss
+ollama==0.6.5                 # Local Llama 3.2 via Ollama daemon (http://localhost:11434) — used when USE_LOCAL_LLM=true
+groq==1.7.0                   # Cloud LLM (primary when USE_LOCAL_LLM=false); needs reasoning_effort support for gpt-oss
 
 # --- Language Detection ---
 langdetect==1.0.9             # Proper-script language detection; paired with a Roman-Urdu lexicon scorer
@@ -37,21 +37,21 @@ langdetect==1.0.9             # Proper-script language detection; paired with a 
 faster-whisper==1.2.1         # CTranslate2-powered Whisper, CPU-friendly. Model is auto-downloaded on first use.
 
 # --- Web API ---
-fastapi==0.165.2              # REST API framework
+fastapi==0.168.2              # REST API framework
 starlette==1.10.0             # ASGI toolkit under FastAPI; pinned explicitly (>=1.3.1 for security fixes)
-uvicorn==0.30.6               # ASGI server (runs FastAPI)
-pydantic==2.13.5              # Data validation (used by FastAPI; request models use v2 Field limits)
+uvicorn==0.58.0               # ASGI server (runs FastAPI)
+pydantic==2.14.4              # Data validation (used by FastAPI; request models use v2 Field limits)
 
 # --- Utilities ---
-numpy==2.3.5                  # Embedding math (question clustering); pinned to the tested version
+numpy==2.5.5                  # Embedding math (question clustering); pinned to the tested version
 urllib3>=2.8,<3               # (>=2.8: streaming/proxy advisory fixes) url_safety subclasses urllib3 connections and reads resp.raw.read1()
 python-dotenv==1.2.4          # Load .env file variables
-tqdm==4.67.1                  # Progress bars
+tqdm==4.70.2                  # Progress bars
 
 # --- Admin / Vector CRUD ---
-python-multipart==0.0.34      # Required for FastAPI file uploads
-pypdf==6.21.4                 # PDF text extraction
+python-multipart==0.0.36      # Required for FastAPI file uploads
+pypdf==7.4.1                 # PDF text extraction
 python-docx==1.2.0            # DOCX text extraction
 
 # --- Cloudflare deployment ---
-boto3==1.43.114               # R2 (S3 API): ChromaDB snapshot on an ephemeral container disk (kb_snapshot.py)
+boto3==1.45.2               # R2 (S3 API): ChromaDB snapshot on an ephemeral container disk (kb_snapshot.py)
