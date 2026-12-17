@@ -10,6 +10,7 @@ import {
   Building2,
   ArrowRight,
   BellRing,
+  LayoutDashboard,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -24,6 +25,7 @@ import moment from "moment";
 import { fetchDeptStats } from "../../redux/slices/issueSlice";
 import { formatHours, statusStyle } from "../../utils/issues";
 import { C, useChartColors } from "../../theme/palette";
+import PageHeader, { headerButton } from "../../components/PageHeader";
 
 const POLL_MS = 20000;
 
@@ -80,64 +82,24 @@ const StaffDashboard = () => {
 
   return (
     <div className="h-full overflow-y-auto bg-bg text-text">
-      <div className="max-w-6xl mx-auto p-6 md:p-8 space-y-6">
-        <header className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-extrabold text-heading">Welcome back, {user?.name?.split(" ")[0] || "staff"}</h1>
-            <p
-              className="text-sm mt-1 inline-flex items-center gap-1.5 text-muted"
-            >
-              <Building2 className="w-4 h-4" />
-              {user?.staffTitle || "Staff"} · viewing your department's overview
-            </p>
-          </div>
-          <Link
-            to="/staff/issues"
-            className="inline-flex items-center gap-2 px-4 py-2 text-sm rounded-control font-bold bg-primary text-on-primary hover:bg-primary-hover focus-ring transition-colors"
-          >
-            Go to inbox <ArrowRight className="w-4 h-4" />
-          </Link>
-        </header>
+      <div className="max-w-6xl mx-auto p-4 md:p-6 space-y-6">
+        <PageHeader
+          icon={LayoutDashboard}
+          title={`Welcome back, ${user?.name?.split(" ")[0] || "there"}`}
+          description={`${user?.staffTitle || "Staff"}: your department at a glance. Start with what needs your attention.`}
+          actions={
+            <Link to="/staff/issues" className={headerButton}>
+              Open inbox <ArrowRight className="w-4 h-4" />
+            </Link>
+          }
+        />
 
-        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <Card icon={AlertCircle} label="Open issues" value={open} hint="Pending + In Progress" accent="bg-warning-bg text-warning" />
-          <Card icon={Clock} label="In Progress" value={byStatus["In Progress"] || 0} accent="bg-info-bg text-info" />
-          <Card
-            icon={CheckCircle2}
-            label="Resolved this week"
-            value={s.resolvedThisWeek ?? 0}
-            accent="bg-success-bg text-success"
-          />
-          <Card
-            icon={TrendingUp}
-            label="Avg response"
-            value={formatHours(s.avgResponseHours)}
-            hint="time to first staff reply"
-            accent="bg-primary-50 text-primary dark:bg-nav-active-bg dark:text-nav-active-text"
-          />
-        </section>
 
         <section className="border p-4 bg-surface border-border rounded-card shadow-card">
           <div className="flex items-center justify-between gap-3 flex-wrap mb-3">
             <h3 className="text-sm font-bold text-heading inline-flex items-center gap-2">
               <BellRing className="w-4 h-4 text-warning" /> Needs your attention
             </h3>
-            <div className="flex gap-2 flex-wrap text-xs">
-              {[
-                ["waiting", "Waiting for a reply"],
-                ["unassigned", "Unassigned"],
-                ["overdue", "Overdue"],
-                ["mine", "Assigned to me"],
-              ].map(([key, label]) => (
-                <Link
-                  key={key}
-                  to={`/staff/issues?view=${key}`}
-                  className="px-2.5 py-1 rounded-full border border-border-strong text-label hover:bg-nav-hover focus-ring"
-                >
-                  {label} <b className="text-heading">{s.attentionCounts?.[key] ?? 0}</b>
-                </Link>
-              ))}
-            </div>
           </div>
           <ul className="divide-y divide-border">
             {(s.attention || []).map((iss) => (
@@ -170,6 +132,24 @@ const StaffDashboard = () => {
           </ul>
         </section>
 
+        <section className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          <Card icon={AlertCircle} label="Open issues" value={open} hint="Pending + In Progress" accent="bg-warning-bg text-warning" />
+          <Card icon={Clock} label="In Progress" value={byStatus["In Progress"] || 0} accent="bg-info-bg text-info" />
+          <Card
+            icon={CheckCircle2}
+            label="Resolved this week"
+            value={s.resolvedThisWeek ?? 0}
+            accent="bg-success-bg text-success"
+          />
+          <Card
+            icon={TrendingUp}
+            label="Avg response"
+            value={formatHours(s.avgResponseHours)}
+            hint="time to first staff reply"
+            accent="bg-primary-50 text-primary dark:bg-nav-active-bg dark:text-nav-active-text"
+          />
+        </section>
+
         <section className="grid grid-cols-1 lg:grid-cols-3 gap-4">
           <div
             className="lg:col-span-2 border p-4 bg-surface border-border rounded-card shadow-card"
@@ -182,6 +162,13 @@ const StaffDashboard = () => {
                 Total this week: {s.last7d?.reduce((a, b) => a + b.count, 0) ?? 0}
               </span>
             </div>
+            {!(s.last7d || []).some((d) => d.count > 0) ? (
+              <div className="h-[220px] flex flex-col items-center justify-center text-center rounded-control border border-dashed border-border-strong">
+                <CheckCircle2 className="w-8 h-8 mb-2 text-success" />
+                <p className="text-sm font-semibold text-heading">No new issues this week</p>
+                <p className="text-xs text-muted mt-0.5">New issues for your department will show here.</p>
+              </div>
+            ) : (
             <div style={{ width: "100%", height: 220 }}>
               <ResponsiveContainer>
                 <AreaChart
@@ -222,11 +209,12 @@ const StaffDashboard = () => {
                 </AreaChart>
               </ResponsiveContainer>
             </div>
+            )}
           </div>
 
           <div className="border p-4 bg-surface border-border rounded-card shadow-card">
             <div className="flex items-center justify-between mb-3">
-              <h3 className="text-sm font-bold text-heading">Your activity</h3>
+              <h3 className="text-sm font-bold text-heading">All time</h3>
             </div>
             <div className="space-y-3">
               <div
@@ -235,10 +223,10 @@ const StaffDashboard = () => {
                 <MessageCircle className="w-5 h-5 shrink-0 text-primary dark:text-link" />
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-semibold text-text">
-                    {s.repliesGivenByMe ?? 0} replies
+                    {s.repliesGivenByMe ?? 0} replies from you
                   </p>
                   <p className="text-xs text-muted">
-                    posted by you on this dept's issues
+                    on your department's issues
                   </p>
                 </div>
               </div>

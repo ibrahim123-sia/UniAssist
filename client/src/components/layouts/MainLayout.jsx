@@ -4,6 +4,7 @@ import { useSelector } from 'react-redux';
 import Sidebar from '../Sidebar';
 import MobileMenuButton from '../MobileMenuButton';
 import PageFallback from '../PageFallback';
+import StaffTopBar from './StaffTopBar';
 
 const MainLayout = () => {
   const user = useSelector((s) => s.auth.user);
@@ -12,6 +13,20 @@ const MainLayout = () => {
   // If user is not logged in, redirect to guest chat
   if (!user) {
     return <Navigate to="/" replace />;
+  }
+
+  // Staff have two pages: a top bar instead of a sidebar.
+  if (user.role === 'staff') {
+    return (
+      <div className="flex flex-col h-screen overflow-hidden bg-bg text-text">
+        <StaffTopBar />
+        <main className="flex-1 min-h-0 overflow-hidden">
+          <Suspense fallback={<PageFallback />}>
+            <Outlet />
+          </Suspense>
+        </main>
+      </div>
+    );
   }
 
   // Logged-in user layout - with sidebar

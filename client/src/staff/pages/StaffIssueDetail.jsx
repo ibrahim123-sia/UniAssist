@@ -112,12 +112,12 @@ const AssigneeStrip = ({ issue, currentUser, deptStaff, onAssign, busy }) => {
   const mine = assignee && assignee._id === currentUser?._id;
 
   return (
-    <div
-      className="flex items-center gap-3 flex-wrap p-3 rounded-card border bg-surface border-border shadow-card"
-    >
-      <div className="flex items-center gap-2 min-w-0">
+    <div className="flex items-center gap-2 flex-wrap p-4 rounded-card border bg-surface border-border shadow-card">
+      <div className="basis-full flex items-center gap-2 min-w-0">
         <UserPlus className="w-4 h-4 text-muted" />
-        <span className="text-xs uppercase font-semibold text-muted">Assignee:</span>
+        <span className="text-xs uppercase font-semibold text-muted">Assignee</span>
+      </div>
+      <div className="flex items-center gap-2 min-w-0 flex-1">
         {assignee ? (
           <span className="text-sm font-semibold truncate text-heading">
             {assignee.name}
@@ -135,7 +135,7 @@ const AssigneeStrip = ({ issue, currentUser, deptStaff, onAssign, busy }) => {
         )}
       </div>
 
-      <div className="ml-auto flex items-center gap-2">
+      <div className="basis-full flex items-center gap-2">
         {!mine && (
           <button
             type="button"
@@ -383,294 +383,334 @@ const StaffIssueDetail = () => {
 
   const sStyle = statusStyle(issue.status);
 
+  const initial = (name) => (name || "?").trim().charAt(0).toUpperCase();
+
+  // First staff reply vs the department's SLA (hours to a first response).
+  const firstReply = issue.replies?.find((r) => r.authorRole === "staff");
+  const sla = issue.department?.slaHours;
+  const isOpen = ["Pending", "In Progress"].includes(issue.status);
+  let firstReplyText = null;
+  let firstReplyTone = "text-heading";
+  if (firstReply) {
+    firstReplyText = `Sent ${moment(firstReply.createdAt).from(moment(issue.createdAt), true)} after opening`;
+  } else if (isOpen && sla) {
+    const dueAt = moment(issue.createdAt).add(sla, "hours");
+    const late = moment().isAfter(dueAt);
+    firstReplyText = late ? `Overdue by ${dueAt.fromNow(true)}` : `Due ${dueAt.fromNow()}`;
+    firstReplyTone = late ? "text-danger font-semibold" : "text-warning font-semibold";
+  }
+  const detailRow = "flex items-start justify-between gap-3 py-2 text-sm";
+
   return (
     <div className="h-full overflow-y-auto bg-bg text-text">
-      <div className="max-w-3xl mx-auto p-6 md:p-8">
-        <Link to="/staff/issues" className="inline-flex items-center gap-1.5 text-sm mb-5 text-muted hover:text-text focus-ring rounded">
-          <ArrowLeft className="w-4 h-4" /> Back to inbox
+      <div className="max-w-6xl mx-auto p-4 md:p-6">
+        <Link
+          to="/staff/issues"
+          className="inline-flex items-center gap-1.5 mb-4 -ml-1 px-1 py-0.5 text-sm font-medium text-muted hover:text-heading rounded-control focus-ring"
+        >
+          <ArrowLeft className="w-4 h-4" /> Department inbox
         </Link>
 
         {conflictBanner && (
-          <div
-            className="mb-4 p-3 rounded-control border flex items-start gap-2 text-sm bg-warning-bg border-warning-border text-text"
-          >
+          <div className="mb-4 p-3 rounded-control border flex items-start gap-2 text-sm bg-warning-bg border-warning-border text-text">
             <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-warning" />
             <span><strong>Heads-up:</strong> {conflictBanner}. You're now looking at the latest version.</span>
           </div>
         )}
 
-        {/* Issue header card */}
-        <div className="p-6 border mb-5 bg-surface border-border rounded-card shadow-card">
-          <div className="flex items-start justify-between gap-3 mb-3 flex-wrap">
-            <h1 className="text-2xl font-extrabold text-heading">{issue.title}</h1>
-            <div className="flex items-center gap-2 flex-wrap">
-              <OverdueBadge issue={issue} />
-              <span
-                className="text-xs px-2.5 py-1 rounded-full uppercase font-bold border"
-                style={{ backgroundColor: sStyle.bg, color: sStyle.text, borderColor: sStyle.border }}
-              >
-                {issue.status}
-              </span>
-            </div>
-          </div>
-
-          <div
-            className="flex items-center gap-3 p-3 rounded-control mb-4 text-sm bg-surface-muted text-text"
-          >
-            <div
-              className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 bg-primary"
+        <div className="motion-fade-up flex flex-wrap items-start justify-between gap-3 mb-5">
+          <h1 className="text-2xl font-extrabold tracking-tight text-heading min-w-0">{issue.title}</h1>
+          <div className="flex items-center gap-2 flex-wrap">
+            <OverdueBadge issue={issue} />
+            <span
+              className="text-xs px-2.5 py-1 rounded-full uppercase font-bold border"
+              style={{ backgroundColor: sStyle.bg, color: sStyle.text, borderColor: sStyle.border }}
             >
-              <User className="w-4 h-4 text-on-primary" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="font-semibold truncate text-heading">{issue.studentName}</div>
-              <div className="text-xs truncate text-muted">{issue.studentEmail}</div>
-            </div>
-            <div className="text-xs text-right text-muted">
-              <div>
-                {issue.department?.code} · {issue.category}
-                {issue.source === "chatbot" && " · from chat"}
-              </div>
-              <div className="inline-flex items-center gap-1">
-                <Clock className="w-3 h-3" />
-                {moment(issue.createdAt).format("MMM D, YYYY h:mm A")}
-              </div>
-            </div>
+              {issue.status}
+            </span>
           </div>
-
-          <p className="text-sm whitespace-pre-wrap">{issue.description}</p>
-
-          {issue.status === "Rejected" && issue.rejectionReason && (
-            <div
-              className="mt-3 p-3 rounded-control border text-sm bg-danger-bg border-danger-border text-text"
-            >
-              <strong>Rejection reason:</strong> {issue.rejectionReason}
-            </div>
-          )}
-
-          {issue.attachments?.length > 0 && (
-            <div className="mt-4 pt-4 border-t border-border">
-              <div className="text-xs font-semibold uppercase mb-2 text-muted">
-                Attachments
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {issue.attachments.map((a, i) => (
-                  <button
-                    key={i}
-                    type="button"
-                    onClick={() => setPreviewAtt(a)}
-                    className="inline-flex items-center gap-2 px-3 py-1.5 rounded-control border text-sm transition-colors border-border-strong text-label bg-surface-muted hover:bg-nav-hover focus-ring"
-                  >
-                    {isPdf(a.mimeType) ? <FileText className="w-4 h-4" /> : <ImageIcon className="w-4 h-4" />}
-                    {a.originalName}
-                  </button>
-                ))}
-              </div>
-              <p className="text-xs mt-2 text-muted">
-                Click to preview · PDFs and images open inline.
-              </p>
-            </div>
-          )}
         </div>
 
-        {issue.feedback?.rating && (
-          <div className="p-4 border mb-5 bg-surface border-border rounded-card shadow-card">
-            <div className="flex items-center justify-between gap-3 flex-wrap">
-              <span className="text-xs font-semibold uppercase tracking-wide text-muted">
-                Student feedback
-              </span>
-              {issue.feedback.submittedAt && (
-                <span className="text-xs text-muted">
-                  {moment(issue.feedback.submittedAt).fromNow()}
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_300px] items-start">
+          {/* Main: the problem, the conversation, your reply */}
+          <div className="space-y-5 min-w-0">
+            <div className="p-5 border bg-surface border-border rounded-card shadow-card">
+              <div className="flex items-center gap-3 mb-3">
+                <span className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 bg-primary text-on-primary text-sm font-bold">
+                  {initial(issue.studentName)}
                 </span>
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-heading truncate">{issue.studentName}</p>
+                  <p className="text-xs text-muted">{moment(issue.createdAt).format("MMM D, YYYY h:mm A")}</p>
+                </div>
+              </div>
+              <p className="text-sm whitespace-pre-wrap">{issue.description}</p>
+
+              {issue.status === "Rejected" && issue.rejectionReason && (
+                <div className="mt-3 p-3 rounded-control border text-sm bg-danger-bg border-danger-border text-text">
+                  <strong>Rejection reason:</strong> {issue.rejectionReason}
+                </div>
+              )}
+
+              {issue.attachments?.length > 0 && (
+                <div className="mt-4 pt-4 border-t border-border">
+                  <div className="text-xs font-semibold uppercase mb-2 text-muted">
+                    Attachments
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {issue.attachments.map((a, i) => (
+                      <button
+                        key={i}
+                        type="button"
+                        onClick={() => setPreviewAtt(a)}
+                        className="inline-flex items-center gap-2 px-3 py-1.5 rounded-control border text-sm transition-colors border-border-strong text-label bg-surface-muted hover:bg-nav-hover focus-ring"
+                      >
+                        {isPdf(a.mimeType) ? <FileText className="w-4 h-4" /> : <ImageIcon className="w-4 h-4" />}
+                        {a.originalName}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="text-xs mt-2 text-muted">
+                    Click to preview · PDFs and images open inline.
+                  </p>
+                </div>
               )}
             </div>
-            <div className="mt-1.5 flex items-center gap-2">
-              <StarRating value={issue.feedback.rating} size={18} emptyColor={C.muted} />
-              <span className="text-sm font-medium">{issue.feedback.rating}/5</span>
-            </div>
-            {issue.feedback.comment && (
-              <p className="text-sm whitespace-pre-wrap mt-2">{issue.feedback.comment}</p>
-            )}
-          </div>
-        )}
 
-        {/* Assignee strip */}
-        <div className="mb-5">
-          <AssigneeStrip
-            issue={issue}
-            currentUser={user}
-            deptStaff={deptStaff}
-            onAssign={handleAssign}
-            busy={assignBusy}
-          />
-        </div>
-
-        {/* Conversation */}
-        <div className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted">
-          Conversation
-        </div>
-        <div className="space-y-3 mb-5">
-          {issue.replies?.length === 0 && (
-            <div className="text-sm text-center py-6 text-muted">
-              No replies yet.
-            </div>
-          )}
-          {issue.replies?.map((r, i) => {
-            const isStaff = r.authorRole === "staff";
-            return (
-              <div
-                key={i}
-                className={`p-4 rounded-card border border-l-4 ${
-                  isStaff
-                    ? "bg-nav-active-bg border-info-border border-l-primary"
-                    : "bg-surface border-border border-l-border-strong"
-                }`}
-              >
-                <div className="flex items-center justify-between mb-1.5 text-xs text-muted">
-                  <span className={`font-semibold ${isStaff ? "text-nav-active-text" : "text-text"}`}>
-                    {r.authorName}
-                    {isStaff && (
+            <section aria-labelledby="conversation-title">
+              <h2 id="conversation-title" className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted">
+                Conversation
+              </h2>
+              <div className="space-y-3">
+                {issue.replies?.length === 0 && (
+                  <p className="text-sm text-center py-6 text-muted rounded-card border border-dashed border-border-strong">
+                    No replies yet. Your reply below goes to the student by email and in the app.
+                  </p>
+                )}
+                {issue.replies?.map((r, i) => {
+                  const isStaff = r.authorRole === "staff";
+                  return (
+                    <div key={i} className="flex items-start gap-3">
                       <span
-                        className="ml-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-primary text-on-primary"
+                        className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 text-xs font-bold ${
+                          isStaff ? "bg-primary text-on-primary" : "bg-nav-active-bg text-nav-active-text"
+                        }`}
+                        aria-hidden="true"
                       >
-                        STAFF
+                        {initial(r.authorName)}
                       </span>
-                    )}
-                  </span>
-                  <span>{moment(r.createdAt).fromNow()}</span>
-                </div>
-                <p className="text-sm whitespace-pre-wrap">{r.message}</p>
-              </div>
-            );
-          })}
-        </div>
-
-        {/* Combined composer: reply + optional status change */}
-        <form
-          onSubmit={handleSubmit}
-          className="p-4 border space-y-3 bg-surface border-border rounded-card shadow-card"
-        >
-          <div className="flex items-center justify-between gap-2 flex-wrap">
-            <span className="text-xs font-semibold uppercase text-muted">Your reply</span>
-            <button
-              type="button"
-              disabled={drafting}
-              onClick={async () => {
-                if (reply.trim() && !window.confirm("Replace what you've written with an AI draft?")) return;
-                setDrafting(true);
-                try {
-                  const { data } = await axios.post(
-                    `/api/issue/department/${issue._id}/draft-reply`, {}, { headers: { Authorization: token }, timeout: 90000 },
+                      <div
+                        className={`flex-1 min-w-0 p-3.5 rounded-card border ${
+                          isStaff ? "bg-nav-active-bg border-info-border" : "bg-surface border-border"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2 mb-1 text-xs text-muted">
+                          <span className={`font-semibold ${isStaff ? "text-nav-active-text" : "text-heading"}`}>
+                            {r.authorName}
+                            {isStaff ? (
+                              <span className="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-primary text-on-primary">STAFF</span>
+                            ) : (
+                              <span className="ml-1.5 font-medium text-muted">Student</span>
+                            )}
+                          </span>
+                          <span title={moment(r.createdAt).format("MMM D, YYYY h:mm A")}>{moment(r.createdAt).fromNow()}</span>
+                        </div>
+                        <p className="text-sm whitespace-pre-wrap">{r.message}</p>
+                      </div>
+                    </div>
                   );
-                  setReply(data.text.slice(0, MAX_REPLY_CHARS));
-                  setDraftNote(data.usedKnowledgeBase
-                    ? "AI draft from the university knowledge base. Check it, fill any [brackets], then send."
-                    : "AI draft (nothing relevant in the knowledge base). Check the facts and fill any [brackets] before sending.");
-                } catch (err) {
-                  toast.error(err.response?.data?.message || "Couldn't draft a reply right now");
-                } finally {
-                  setDrafting(false);
-                }
-              }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border border-primary text-primary dark:text-link dark:border-link hover:bg-nav-hover disabled:opacity-60 focus-ring transition-colors"
+                })}
+              </div>
+            </section>
+
+            {/* Combined composer: reply + optional status change */}
+            <form
+              onSubmit={handleSubmit}
+              className="p-4 border space-y-3 bg-surface border-border rounded-card shadow-card"
             >
-              <Sparkles className={`w-3.5 h-3.5 ${drafting ? "animate-pulse" : ""}`} />
-              {drafting ? "Drafting…" : "Draft with AI"}
-            </button>
-          </div>
-          <textarea
-            value={reply}
-            onChange={(e) => setReply(e.target.value)}
-            maxLength={MAX_REPLY_CHARS}
-            rows={reply.length > 200 ? 8 : 3}
-            placeholder="Reply to the student…"
-            className="w-full px-3 py-2 border text-sm resize-y bg-input-bg rounded-control border-input-border text-text placeholder:text-placeholder focus:border-primary focus:outline-none focus:shadow-[var(--focus-ring)]"
-          />
-          {draftNote && reply && (
-            <p className="text-xs text-muted -mt-1 inline-flex items-center gap-1">
-              <Sparkles className="w-3 h-3" /> {draftNote}
-            </p>
-          )}
-
-          <div>
-            <div className="text-xs font-semibold uppercase mb-2 text-muted">
-              Set status (optional)
-            </div>
-            <div className="flex gap-2 flex-wrap">
-              <button
-                type="button"
-                onClick={() => { setPendingStatus(null); setRejectReason(""); }}
-                className={`px-3 py-1.5 rounded-full text-sm border font-medium transition-colors focus-ring ${
-                  pendingStatus === null
-                    ? "bg-primary border-primary text-on-primary"
-                    : "bg-surface dark:bg-transparent border-border-strong text-pill hover:bg-nav-hover"
-                }`}
-              >
-                Keep ({issue.status})
-              </button>
-              {STATUSES.filter((s) => s !== issue.status).map((s) => {
-                const sty = statusStyle(s);
-                const active = pendingStatus === s;
-                return (
-                  <button
-                    key={s}
-                    type="button"
-                    onClick={() => setPendingStatus(s)}
-                    className={`px-3 py-1.5 rounded-full text-sm border font-medium transition-colors focus-ring ${
-                      active ? "" : "bg-surface dark:bg-transparent border-border-strong text-pill hover:bg-nav-hover"
-                    }`}
-                    style={active ? { borderColor: sty.text, backgroundColor: sty.bg, color: sty.text } : undefined}
-                  >
-                    {s}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {pendingStatus === "Rejected" && (
-            <div>
-              <label className="text-xs font-semibold uppercase block mb-1.5 text-label">
-                Reason for rejection <span className="text-danger">*</span>
-              </label>
-              <input
-                type="text"
-                value={rejectReason}
-                onChange={(e) => setRejectReason(e.target.value)}
-                placeholder="e.g. duplicate of issue #123, outside our department's scope, etc."
-                className="w-full px-3 py-2 border text-sm bg-input-bg rounded-control border-input-border text-text placeholder:text-placeholder focus:border-primary focus:outline-none focus:shadow-[var(--focus-ring)]"
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <span className="text-xs font-semibold uppercase text-muted">Your reply</span>
+                <button
+                  type="button"
+                  disabled={drafting}
+                  onClick={async () => {
+                    if (reply.trim() && !window.confirm("Replace what you've written with an AI draft?")) return;
+                    setDrafting(true);
+                    try {
+                      const { data } = await axios.post(
+                        `/api/issue/department/${issue._id}/draft-reply`, {}, { headers: { Authorization: token }, timeout: 90000 },
+                      );
+                      setReply(data.text.slice(0, MAX_REPLY_CHARS));
+                      setDraftNote(data.usedKnowledgeBase
+                        ? "AI draft from the university knowledge base. Check it, fill any [brackets], then send."
+                        : "AI draft (nothing relevant in the knowledge base). Check the facts and fill any [brackets] before sending.");
+                    } catch (err) {
+                      toast.error(err.response?.data?.message || "Couldn't draft a reply right now");
+                    } finally {
+                      setDrafting(false);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border border-primary text-primary dark:text-link dark:border-link hover:bg-nav-hover disabled:opacity-60 focus-ring transition-colors"
+                >
+                  <Sparkles className={`w-3.5 h-3.5 ${drafting ? "animate-pulse" : ""}`} />
+                  {drafting ? "Drafting…" : "Draft with AI"}
+                </button>
+              </div>
+              <textarea
+                value={reply}
+                onChange={(e) => setReply(e.target.value)}
+                maxLength={MAX_REPLY_CHARS}
+                rows={reply.length > 200 ? 8 : 3}
+                placeholder="Reply to the student…"
+                className="w-full px-3 py-2 border text-sm resize-y bg-input-bg rounded-control border-input-border text-text placeholder:text-placeholder focus:border-primary focus:outline-none focus:shadow-[var(--focus-ring)]"
               />
-              <p className="text-xs mt-1 text-muted">
-                Shown to the student so they understand why.
-              </p>
-            </div>
-          )}
+              {draftNote && reply && (
+                <p className="text-xs text-muted -mt-1 inline-flex items-center gap-1">
+                  <Sparkles className="w-3 h-3" /> {draftNote}
+                </p>
+              )}
 
-          <div className="flex justify-between items-center pt-1 flex-wrap gap-2">
-            <span className="text-xs text-muted">
-              Student is notified by email and in-app{pendingStatus ? ` · status will change to ${pendingStatus}` : ""}.
-            </span>
-            <button
-              type="submit"
-              disabled={
-                submitting ||
-                (!reply.trim() && (!pendingStatus || pendingStatus === issue.status)) ||
-                (pendingStatus === "Rejected" && !rejectReason.trim())
-              }
-              className="inline-flex items-center gap-2 px-4 py-2 text-sm rounded-control font-bold bg-primary text-on-primary hover:bg-primary-hover focus-ring disabled:bg-disabled-bg disabled:text-disabled-text transition-colors"
-            >
-              <Send className="w-4 h-4" />
-              {submitting
-                ? "Sending…"
-                : pendingStatus && reply.trim()
-                ? `Send reply + mark ${pendingStatus}`
-                : pendingStatus
-                ? `Mark ${pendingStatus}`
-                : "Send reply"}
-            </button>
+              <div>
+                <div className="text-xs font-semibold uppercase mb-2 text-muted">
+                  Set status (optional)
+                </div>
+                <div className="flex gap-2 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => { setPendingStatus(null); setRejectReason(""); }}
+                    className={`px-3 py-1.5 rounded-full text-sm border font-medium transition-colors focus-ring ${
+                      pendingStatus === null
+                        ? "bg-primary border-primary text-on-primary"
+                        : "bg-surface dark:bg-transparent border-border-strong text-pill hover:bg-nav-hover"
+                    }`}
+                  >
+                    Keep ({issue.status})
+                  </button>
+                  {STATUSES.filter((s) => s !== issue.status).map((s) => {
+                    const sty = statusStyle(s);
+                    const active = pendingStatus === s;
+                    return (
+                      <button
+                        key={s}
+                        type="button"
+                        onClick={() => setPendingStatus(s)}
+                        className={`px-3 py-1.5 rounded-full text-sm border font-medium transition-colors focus-ring ${
+                          active ? "" : "bg-surface dark:bg-transparent border-border-strong text-pill hover:bg-nav-hover"
+                        }`}
+                        style={active ? { borderColor: sty.text, backgroundColor: sty.bg, color: sty.text } : undefined}
+                      >
+                        {s}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {pendingStatus === "Rejected" && (
+                <div>
+                  <label className="text-xs font-semibold uppercase block mb-1.5 text-label">
+                    Reason for rejection <span className="text-danger">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={rejectReason}
+                    onChange={(e) => setRejectReason(e.target.value)}
+                    placeholder="e.g. duplicate of issue #123, outside our department's scope, etc."
+                    className="w-full px-3 py-2 border text-sm bg-input-bg rounded-control border-input-border text-text placeholder:text-placeholder focus:border-primary focus:outline-none focus:shadow-[var(--focus-ring)]"
+                  />
+                  <p className="text-xs mt-1 text-muted">
+                    Shown to the student so they understand why.
+                  </p>
+                </div>
+              )}
+
+              <div className="flex justify-between items-center pt-1 flex-wrap gap-2">
+                <span className="text-xs text-muted">
+                  Student is notified by email and in-app{pendingStatus ? ` · status will change to ${pendingStatus}` : ""}.
+                </span>
+                <button
+                  type="submit"
+                  disabled={
+                    submitting ||
+                    (!reply.trim() && (!pendingStatus || pendingStatus === issue.status)) ||
+                    (pendingStatus === "Rejected" && !rejectReason.trim())
+                  }
+                  className="inline-flex items-center gap-2 px-4 py-2 text-sm rounded-control font-bold bg-primary text-on-primary hover:bg-primary-hover focus-ring disabled:bg-disabled-bg disabled:text-disabled-text transition-colors"
+                >
+                  <Send className="w-4 h-4" />
+                  {submitting
+                    ? "Sending…"
+                    : pendingStatus && reply.trim()
+                    ? `Send reply + mark ${pendingStatus}`
+                    : pendingStatus
+                    ? `Mark ${pendingStatus}`
+                    : "Send reply"}
+                </button>
+              </div>
+            </form>
           </div>
-        </form>
+
+          {/* Side panel: details and ownership */}
+          <aside className="space-y-4 lg:sticky lg:top-4">
+            <div className="p-4 border bg-surface border-border rounded-card shadow-card">
+              <h2 className="text-xs font-semibold uppercase tracking-wide text-muted mb-1">Details</h2>
+              <div className="divide-y divide-border">
+                <div className={detailRow}>
+                  <span className="text-muted">Student</span>
+                  <span className="text-right min-w-0">
+                    <span className="block font-semibold text-heading truncate">{issue.studentName}</span>
+                    <span className="block text-xs text-muted truncate">{issue.studentEmail}</span>
+                  </span>
+                </div>
+                <div className={detailRow}>
+                  <span className="text-muted">Department</span>
+                  <span className="text-right font-medium text-heading">{issue.department?.name || issue.department?.code}</span>
+                </div>
+                <div className={detailRow}>
+                  <span className="text-muted">Category</span>
+                  <span className="text-right font-medium text-heading">{issue.category}</span>
+                </div>
+                <div className={detailRow}>
+                  <span className="text-muted">Opened</span>
+                  <span className="text-right text-heading inline-flex items-center gap-1">
+                    <Clock className="w-3.5 h-3.5 text-muted" />
+                    {moment(issue.createdAt).fromNow()}
+                  </span>
+                </div>
+                {firstReplyText && (
+                  <div className={detailRow}>
+                    <span className="text-muted" title={sla ? `The department aims to reply within ${sla} h` : undefined}>First reply</span>
+                    <span className={`text-right ${firstReplyTone}`}>{firstReplyText}</span>
+                  </div>
+                )}
+                {issue.source === "chatbot" && (
+                  <div className={detailRow}>
+                    <span className="text-muted">From</span>
+                    <span className="text-right text-heading">The chatbot</span>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <AssigneeStrip issue={issue} currentUser={user} deptStaff={deptStaff} onAssign={handleAssign} busy={assignBusy} />
+
+            {issue.feedback?.rating && (
+              <div className="p-4 border bg-surface border-border rounded-card shadow-card">
+                <div className="flex items-center justify-between gap-3 flex-wrap">
+                  <span className="text-xs font-semibold uppercase tracking-wide text-muted">Student feedback</span>
+                  {issue.feedback.submittedAt && (
+                    <span className="text-xs text-muted">{moment(issue.feedback.submittedAt).fromNow()}</span>
+                  )}
+                </div>
+                <div className="mt-1.5 flex items-center gap-2">
+                  <StarRating value={issue.feedback.rating} size={18} emptyColor={C.muted} />
+                  <span className="text-sm font-medium">{issue.feedback.rating}/5</span>
+                </div>
+                {issue.feedback.comment && <p className="text-sm whitespace-pre-wrap mt-2">{issue.feedback.comment}</p>}
+              </div>
+            )}
+          </aside>
+        </div>
       </div>
 
       <AttachmentModal attachment={previewAtt} token={token} onClose={() => setPreviewAtt(null)} />

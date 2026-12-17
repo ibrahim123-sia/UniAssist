@@ -58,12 +58,18 @@ const notificationSlice = createSlice({
   initialState: {
     notifications: [],
     unreadCount: 0,
+    // false until the list has loaded once, so the bell doesn't say "none" too early
+    loaded: false,
   },
   reducers: {},
   extraReducers: (builder) => {
     builder
       .addCase(fetchNotifications.fulfilled, (state, action) => {
         if (action.payload.success) state.notifications = action.payload.notifications;
+        state.loaded = true;
+      })
+      .addCase(fetchNotifications.rejected, (state) => {
+        state.loaded = true;
       })
       .addCase(fetchUnreadCount.fulfilled, (state, action) => {
         if (action.payload.success) state.unreadCount = action.payload.count;

@@ -568,7 +568,7 @@ export const getDeptStats = async (req, res) => {
 };
 
 const STAFF_ISSUE_POPULATE = [
-  { path: "department", select: "code name" },
+  { path: "department", select: "code name slaHours" },
   { path: "assignedTo", select: "name email staffTitle" },
   { path: "lastEvent.byUserId", select: "name staffTitle" },
 ];

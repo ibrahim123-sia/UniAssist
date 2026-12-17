@@ -17,13 +17,9 @@ import {
   Search,
   Trash2,
   Calendar,
-  LogOut,
   X,
-  Moon,
-  Sun,
   Briefcase,
   AlertCircle,
-  Inbox,
   LayoutDashboard,
   Users as UsersIcon,
   UserPlus,
@@ -38,8 +34,6 @@ import {
   Settings as SettingsIcon,
   Target,
   ClipboardList,
-  ChevronUp,
-  UserRound,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import moment from "moment";
@@ -47,6 +41,7 @@ import { useNavigate, useLocation } from "react-router-dom";
 import NotificationBell from "./NotificationBell";
 import ConfirmDialog from "../administrator/components/ConfirmDialog";
 import BrandMark from "./BrandMark";
+import UserMenu from "./UserMenu";
 
 // Student pages, in two labelled groups.
 const STUDENT_LINKS = [
@@ -59,84 +54,6 @@ const STUDENT_LINKS = [
   { to: "/applications", Icon: ClipboardList, label: "My applications" },
   { to: "/career-profile", Icon: Target, label: "Career profile" },
 ];
-
-const SERVER_URL = import.meta.env.VITE_SERVER_URL || "http://localhost:3000";
-
-// The signed-in person at the bottom of the sidebar. Opens a small menu
-// upwards with the profile, the dark-mode switch and sign out.
-const UserMenu = ({ user, subtitle, isDark, onToggleDark, onLogout }) => {
-  const [open, setOpen] = useState(false);
-  const rootRef = useRef(null);
-  const buttonRef = useRef(null);
-  const location = useLocation();
-
-  useEffect(() => setOpen(false), [location.pathname]);
-  useEffect(() => {
-    if (!open) return undefined;
-    const onDown = (e) => {
-      if (!rootRef.current?.contains(e.target)) setOpen(false);
-    };
-    const onKey = (e) => {
-      if (e.key === "Escape") {
-        setOpen(false);
-        buttonRef.current?.focus();
-      }
-    };
-    document.addEventListener("pointerdown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("pointerdown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-
-  const item = "w-full flex items-center gap-3 h-9 px-2.5 rounded-control text-sm text-text hover:bg-nav-hover transition-colors focus-ring";
-  return (
-    <div ref={rootRef} className="relative p-2 border-t border-sidebar-border">
-      {open && (
-        <div className="absolute left-2 right-2 bottom-full mb-1 p-1.5 rounded-card border border-border bg-surface shadow-panel z-10">
-          <Link to="/profile" className={item}>
-            <UserRound className="w-4 h-4 text-label" aria-hidden="true" />
-            Profile
-          </Link>
-          <button type="button" role="switch" aria-checked={isDark} onClick={onToggleDark} className={item}>
-            {isDark ? <Moon className="w-4 h-4 text-label" aria-hidden="true" /> : <Sun className="w-4 h-4 text-label" aria-hidden="true" />}
-            <span className="flex-1 text-left">Dark mode</span>
-            <span className={`relative w-9 h-5 rounded-full transition-colors ${isDark ? "bg-primary" : "bg-border-strong"}`} aria-hidden="true">
-              <span className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white transition-transform ${isDark ? "translate-x-4" : ""}`} />
-            </span>
-          </button>
-          <div className="my-1 border-t border-border" aria-hidden="true" />
-          <button type="button" onClick={onLogout} className={`${item} hover:!text-danger`}>
-            <LogOut className="w-4 h-4" aria-hidden="true" />
-            Log out
-          </button>
-        </div>
-      )}
-      <button
-        ref={buttonRef}
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        aria-label={`Account menu for ${user?.name || "you"}`}
-        className={`w-full flex items-center gap-2.5 p-1.5 rounded-control transition-colors focus-ring ${open ? "bg-nav-hover" : "hover:bg-nav-hover"}`}
-      >
-        <span className="w-9 h-9 shrink-0 rounded-full flex items-center justify-center overflow-hidden bg-primary">
-          {user?.profilePicture ? (
-            <img src={`${SERVER_URL}${user.profilePicture}`} alt="" className="w-full h-full object-cover" />
-          ) : (
-            <span className="text-on-primary font-semibold text-sm">{user?.name?.charAt(0)?.toUpperCase() || "U"}</span>
-          )}
-        </span>
-        <span className="flex-1 min-w-0 text-left">
-          <span className="block text-sm font-semibold truncate text-heading">{user?.name || "User"}</span>
-          <span className="block text-xs truncate text-muted">{subtitle}</span>
-        </span>
-        <ChevronUp className={`w-4 h-4 text-label transition-transform ${open ? "" : "rotate-180"}`} aria-hidden="true" />
-      </button>
-    </div>
-  );
-};
 
 // Sidebar title: the server auto-names a chat after its first question (or
 // the student renamed it); fall back to the first message for old chats.
@@ -510,14 +427,6 @@ const Sidebar = ({ isMenuOpen, setIsMenuOpen }) => {
               {chats.length === 0 && <p className="px-2.5 py-4 text-sm text-muted">No chats yet.</p>}
             </div>
           </div>
-        )}
-
-        {/* Staff: pages */}
-        {isStaff && (
-          <nav aria-label="Staff pages" className="nav-slide flex-1 px-2 pt-3 space-y-0.5">
-            <NavLink to="/staff/dashboard" icon={<LayoutDashboard className="w-4 h-4" />} label="Dashboard" />
-            <NavLink to="/staff/issues" icon={<Inbox className="w-4 h-4" />} label="Department Inbox" />
-          </nav>
         )}
 
         {/* Admin: pages */}

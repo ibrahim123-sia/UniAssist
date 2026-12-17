@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { Link, useSearchParams } from "react-router-dom";
-import { FileText, Clock, RefreshCw, Building2, Search } from "lucide-react";
+import { FileText, Clock, RefreshCw, Building2, Search, Inbox } from "lucide-react";
 import moment from "moment";
 import { fetchDeptIssues } from "../../redux/slices/issueSlice";
 import OverdueBadge from "../../components/OverdueBadge";
 import { isOverdue, statusStyle, OPEN_STATUSES } from "../../utils/issues";
+import PageHeader from "../../components/PageHeader";
 
 const STATUSES = ["All", "Pending", "In Progress", "Resolved", "Closed", "Rejected"];
 
@@ -14,6 +15,14 @@ const waitingOnStaff = (issue) => {
   if (!OPEN_STATUSES.includes(issue.status)) return false;
   const last = issue.replies?.[issue.replies.length - 1];
   return !last || last.authorRole === "student";
+};
+
+// What an empty queue means, in words.
+const EMPTY_VIEW = {
+  mine: "Nothing is assigned to you. Pick one from Unassigned.",
+  unassigned: "Every open issue has an owner.",
+  waiting: "No student is waiting on a reply.",
+  overdue: "Nothing is overdue.",
 };
 
 // Quick views over the loaded issues (?view= from the dashboard links).
@@ -73,24 +82,49 @@ const StaffIssues = () => {
 
   return (
     <div className="h-full overflow-y-auto bg-bg text-text">
-      <div className="max-w-6xl mx-auto p-6 md:p-8">
-        <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
-          <div>
-            <h1 className="text-2xl font-extrabold text-heading">Department Inbox</h1>
-            <p className="text-sm mt-1 inline-flex items-center gap-1.5 text-muted">
-              <Building2 className="w-4 h-4" />
-              {user?.staffTitle || "Staff"} · viewing only your department's issues
-            </p>
-          </div>
-          <button
-            onClick={() => dispatch(fetchDeptIssues(filter === "All" ? undefined : filter))}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium bg-surface border border-border-strong text-label hover:bg-nav-hover focus-ring transition-colors"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh
-          </button>
+      <div className="max-w-6xl mx-auto p-4 md:p-6">
+        <PageHeader
+          icon={Inbox}
+          title="Department inbox"
+          description={`Issues students sent to your department. You're signed in as ${user?.staffTitle || "staff"}.`}
+          actions={
+            <button
+              onClick={() => dispatch(fetchDeptIssues(filter === "All" ? undefined : filter))}
+              className="inline-flex items-center gap-1.5 h-10 px-3.5 rounded-control text-sm font-semibold bg-surface border border-border-strong text-label hover:bg-nav-hover focus-ring transition-colors"
+            >
+              <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} /> Refresh
+            </button>
+          }
+        />
+
+        {/* Queues */}
+        <div role="tablist" aria-label="Queues" className="flex gap-1 mb-4 overflow-x-auto border-b border-border">
+          {VIEWS.map((v) => {
+            const active = view === v.key;
+            return (
+              <button
+                key={v.key}
+                role="tab"
+                aria-selected={active}
+                onClick={() => setView(v.key)}
+                className={`shrink-0 inline-flex items-center gap-1.5 px-3 h-10 -mb-px border-b-2 text-sm font-semibold transition-colors focus-ring rounded-t-control ${
+                  active ? "border-primary text-nav-active-text" : "border-transparent text-muted hover:text-heading"
+                }`}
+              >
+                {v.label}
+                <span
+                  className={`min-w-5 h-5 px-1.5 rounded-full text-[11px] font-bold inline-flex items-center justify-center ${
+                    active ? "bg-primary text-on-primary" : "bg-surface-muted text-muted"
+                  }`}
+                >
+                  {viewCounts[v.key]}
+                </span>
+              </button>
+            );
+          })}
         </div>
 
-        <div className="flex gap-2 mb-3 flex-wrap items-center">
+        <div className="flex gap-2 mb-5 flex-wrap items-center">
           <div className="relative flex-1 min-w-[220px]">
             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
             <input
@@ -98,51 +132,28 @@ const StaffIssues = () => {
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search title, student, email or category"
               aria-label="Search issues"
-              className="w-full pl-9 pr-3 py-2 border text-sm bg-input-bg rounded-control border-input-border text-text placeholder:text-placeholder focus:border-primary focus:outline-none focus:shadow-[var(--focus-ring)]"
+              className="w-full h-10 pl-9 pr-3 border text-sm bg-input-bg rounded-control border-input-border text-text placeholder:text-placeholder focus:border-primary focus:outline-none focus:shadow-[var(--focus-ring)]"
             />
           </div>
+          <select value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Status" className="h-10 px-3 border text-sm bg-input-bg rounded-control border-input-border text-text focus:border-primary focus:outline-none focus:shadow-[var(--focus-ring)]">
+            {STATUSES.map((s) => (
+              <option key={s} value={s}>
+                {s === "All" ? "All statuses" : s}
+                {counts[s] !== undefined ? ` (${counts[s]})` : ""}
+              </option>
+            ))}
+          </select>
           <select
             value={sort}
             onChange={(e) => setSort(e.target.value)}
             aria-label="Sort issues"
-            className="px-3 py-2 border text-sm bg-input-bg rounded-control border-input-border text-text focus-ring"
+            className="h-10 px-3 border text-sm bg-input-bg rounded-control border-input-border text-text focus:border-primary focus:outline-none focus:shadow-[var(--focus-ring)]"
           >
             <option value="recent">Recently updated</option>
             <option value="waiting">Waiting longest</option>
           </select>
         </div>
 
-        <div className="flex gap-2 mb-3 flex-wrap">
-          {VIEWS.map((v) => (
-            <button
-              key={v.key}
-              onClick={() => setView(v.key)}
-              className={`px-3 py-1 rounded-control text-xs font-semibold border transition-colors focus-ring ${
-                view === v.key
-                  ? "bg-info-bg border-info-border text-info"
-                  : "bg-surface dark:bg-transparent border-border text-muted hover:bg-nav-hover"
-              }`}
-            >
-              {v.label} <span className="opacity-75">({viewCounts[v.key]})</span>
-            </button>
-          ))}
-        </div>
-
-        <div className="flex gap-2 mb-6 flex-wrap">
-          {STATUSES.map((s) => (
-            <button
-              key={s}
-              onClick={() => setFilter(s)}
-              className={`px-3 py-1.5 rounded-full text-sm font-medium border transition-colors focus-ring ${
-                filter === s
-                  ? "bg-primary border-primary text-on-primary"
-                  : "bg-surface dark:bg-transparent border-border-strong text-pill hover:bg-nav-hover"
-              }`}
-            >
-              {s} {counts[s] !== undefined && <span className="opacity-75">({counts[s]})</span>}
-            </button>
-          ))}
-        </div>
 
         {loading && issues.length === 0 ? (
           <div className="text-center py-12 text-muted">Loading…</div>
@@ -153,9 +164,9 @@ const StaffIssues = () => {
             <FileText className="w-12 h-12 mx-auto mb-3 text-muted" />
             <p className="text-base font-bold text-heading">No issues</p>
             <p className="text-sm mt-1 text-muted">
-              {query || view !== "all"
-                ? "Nothing matches this search or view."
-                : `No ${filter === "All" ? "" : filter.toLowerCase()} issues for your department right now.`}
+              {query
+                ? "Nothing matches your search."
+                : EMPTY_VIEW[view] || `No ${filter === "All" ? "" : filter.toLowerCase()} issues for your department right now.`}
             </p>
           </div>
         ) : (
@@ -166,7 +177,7 @@ const StaffIssues = () => {
                 <Link
                   key={issue._id}
                   to={`/staff/issues/${issue._id}`}
-                  className={`block p-4 rounded-card border bg-surface shadow-card transition-colors hover:bg-row-hover focus-ring ${
+                  className={`lift block p-4 rounded-card border bg-surface shadow-card hover:shadow-panel focus-ring ${
                     isOverdue(issue) ? "border-danger-border" : "border-border hover:border-border-strong"
                   }`}
                 >

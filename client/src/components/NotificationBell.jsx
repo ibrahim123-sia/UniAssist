@@ -18,10 +18,11 @@ const TYPE_LINKS = {
 };
 const LEGACY_LINKS = { "/questions": "/chat" };
 
-const NotificationBell = () => {
+// align: "left" (default; the sidebar) or "right" (a top bar near the edge).
+const NotificationBell = ({ align = "left" }) => {
   const dispatch = useDispatch();
   const navigate = useNavigate();
-  const { notifications, unreadCount } = useSelector((s) => s.notification);
+  const { notifications, unreadCount, loaded } = useSelector((s) => s.notification);
   const user = useSelector((s) => s.auth.user);
   const [open, setOpen] = useState(false);
   const popRef = useRef(null);
@@ -78,7 +79,7 @@ const NotificationBell = () => {
 
       {open && (
         <div
-          className="absolute left-0 mt-2 w-80 max-w-[calc(100vw-2rem)] max-h-96 overflow-hidden rounded-card border bg-surface border-border text-text shadow-panel z-50 flex flex-col"
+          className={`absolute ${align === "right" ? "right-0" : "left-0"} mt-2 w-80 max-w-[calc(100vw-2rem)] max-h-96 overflow-hidden rounded-card border bg-surface border-border text-text shadow-panel z-50 flex flex-col`}
         >
           <div
             className="flex items-center justify-between px-4 py-2.5 border-b border-border"
@@ -96,8 +97,8 @@ const NotificationBell = () => {
 
           <div className="overflow-y-auto flex-1">
             {notifications.length === 0 ? (
-              <div className="text-center text-sm py-10 text-muted">
-                No notifications yet
+              <div className="text-center text-sm py-10 text-muted" role="status">
+                {loaded ? "No notifications yet" : "Loading…"}
               </div>
             ) : (
               notifications.map((n) => (
