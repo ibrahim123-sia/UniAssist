@@ -1,6 +1,6 @@
 import multer from "multer";
 import fs from "fs";
-import { v4 as uuidv4 } from "uuid";
+import { randomUUID } from "node:crypto";
 import { putUpload, deleteUpload } from "../services/fileStore.js";
 
 // Paths are fixed (not env-configurable): the stored URLs and the static
@@ -67,7 +67,7 @@ const MAX_POSTER_FILE_MB = 3;
 const storageFor = (dir, types) => {
   const disk = multer.diskStorage({
     destination: (req, file, cb) => cb(null, dir),
-    filename: (req, file, cb) => cb(null, `${uuidv4()}${types[file.mimetype]}`),
+    filename: (req, file, cb) => cb(null, `${randomUUID()}${types[file.mimetype]}`),
   });
   return {
     _handleFile(req, file, cb) {

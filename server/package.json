@@ -17,17 +17,21 @@
     "aws4fetch": "^1.0.20",
     "bcryptjs": "^3.0.3",
     "cors": "^2.8.5",
-    "dotenv": "^17.2.3",
+    "dotenv": "^18.0.10",
     "express": "^5.2.1",
     "express-rate-limit": "^8.2.1",
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^9.0.0",
     "multer": "^2.1.1",
-    "nodemailer": "^10.6.4",
-    "uuid": "^13.0.0"
+    "nodemailer": "^10.6.4"
   },
   "devDependencies": {
-    "mongodb-memory-server": "^11.4.0",
+    "mongodb-memory-server": "^12.0.0",
     "supertest": "^7.3.2"
+  },
+  "config": {
+    "mongodbMemoryServer": {
+      "version": "8.2.11"
+    }
   }
 }
