@@ -2,7 +2,7 @@ import mongoose from "mongoose";
 import crypto from "crypto";
 import ListingSource, { SOURCE_PROVIDERS } from "../models/ListingSource.js";
 import Listing from "../models/Listing.js";
-import { syncSource, syncAllSources, previewSource, seedDefaultSources, ERASMUS_DEFAULT_KEYWORDS, takeDownSourceListings, restoreSourceListings } from "../services/listingSources.js";
+import { syncSource, syncAllSources, previewSource, seedDefaultSources, ERASMUS_DEFAULT_KEYWORDS, takeDownSourceListings, restoreSourceListings, sourceEndpoints } from "../services/listingSources.js";
 import { catalogListings } from "../data/msScholarships.js";
 
 // Admin: official feeds that jobs and scholarships are imported from, plus
@@ -94,7 +94,8 @@ const withCounts = async (sources) => {
   return sources.map((s) => {
     const mine = counts.filter((c) => String(c._id.src) === String(s._id));
     const by = Object.fromEntries(mine.map((c) => [c._id.status, c.n]));
-    return { ...s.toObject(), counts: { draft: by.draft || 0, published: by.published || 0, archived: by.archived || 0, hidden: hiddenBy[String(s._id)] || 0 } };
+    // endpoints: the official API it is read from and the public page it belongs to.
+    return { ...s.toObject(), endpoints: sourceEndpoints(s), counts: { draft: by.draft || 0, published: by.published || 0, archived: by.archived || 0, hidden: hiddenBy[String(s._id)] || 0 } };
   });
 };
 
