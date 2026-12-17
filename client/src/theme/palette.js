@@ -85,7 +85,7 @@ export const readCssVars = (names) => {
  */
 export const useChartColors = (...extra) => {
   // Mode and light palette together decide the CSS variables.
-  const theme = useSelector((s) => `${s.theme.theme}:${s.theme.palette}:${s.theme.customColor}`);
+  const theme = useSelector((s) => s.theme.theme);
   const key = extra.join(",");
   return useMemo(() => {
     const names = key ? key.split(",") : [];

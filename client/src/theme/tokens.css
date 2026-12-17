@@ -7,12 +7,12 @@
    border-border, bg-primary, text-success ...) or, for inline styles,
    the var() strings in src/theme/palette.js.
 
-   The other light palettes (Scholar Navy, Campus Green ...) live in
-   palettes.css and override these :root values via <html data-palette>.
+   The platform's light theme, Emerald Green Deep, lives in palettes.css and
+   overrides these :root values via <html data-palette="emerald">.
 
    Adding a token:
-     1. Add it to :root (light) AND [data-theme="dark"] below, AND to every
-        palette in palettes.css.
+     1. Add it to :root (light) AND [data-theme="dark"] below, AND to the
+        Emerald block in palettes.css.
      2. If components need it as a Tailwind class, map it in @theme inline
         as --color-<name>: var(--<name>);
      3. If inline styles need it, add it to C in src/theme/palette.js.
@@ -76,8 +76,7 @@
   --sidebar-active-bg: #3B63E8;
   --sidebar-active-text: #FFFFFF;
   --sidebar-active-shadow: 0 6px 16px rgba(59, 99, 232, 0.28);
-  /* Added: dashboard welcome banner gradient and the text colour on it
-     (dark on a light custom colour, see customPalette.js). */
+  /* Added: dashboard welcome banner gradient and the text colour on it. */
   --hero-from: #3B63E8;
   --hero-to: #223C9E;
   --on-hero: #FFFFFF;

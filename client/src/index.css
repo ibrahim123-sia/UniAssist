@@ -18,53 +18,6 @@ html{
     background-color: color-mix(in srgb, var(--primary) 22%, transparent);
 }
 
-/* Hue slider in the theme panel: a native range input with a rainbow track
-   (same saturation/lightness as the colour wheel). */
-.hue-slider{
-    --hue-track: linear-gradient(to right, hsl(0 70% 45%), hsl(60 70% 45%), hsl(120 70% 45%), hsl(180 70% 45%), hsl(240 70% 45%), hsl(300 70% 45%), hsl(360 70% 45%));
-    appearance: none;
-    block-size: 1.5rem;
-    margin: 0;
-    background: transparent;
-    cursor: pointer;
-    forced-color-adjust: none;
-}
-.hue-slider::-webkit-slider-runnable-track{
-    block-size: .625rem;
-    border-radius: 999px;
-    background: var(--hue-track);
-}
-.hue-slider::-moz-range-track{
-    block-size: .625rem;
-    border-radius: 999px;
-    background: var(--hue-track);
-}
-.hue-slider::-webkit-slider-thumb{
-    appearance: none;
-    inline-size: 1.125rem;
-    block-size: 1.125rem;
-    margin-block-start: calc((.625rem - 1.125rem) / 2);
-    border-radius: 50%;
-    background: #fff;
-    border: 2px solid var(--text);
-}
-.hue-slider::-moz-range-thumb{
-    inline-size: 1rem;
-    block-size: 1rem;
-    border-radius: 50%;
-    background: #fff;
-    border: 2px solid var(--text);
-}
-.hue-slider:focus-visible{
-    outline: none;
-}
-.hue-slider:focus-visible::-webkit-slider-thumb{
-    box-shadow: var(--focus-ring);
-}
-.hue-slider:focus-visible::-moz-range-thumb{
-    box-shadow: var(--focus-ring);
-}
-
 /* Welcome banner gradient. The oklab version blends more evenly; browsers
    that don't understand it keep the first line. */
 .hero-gradient{
