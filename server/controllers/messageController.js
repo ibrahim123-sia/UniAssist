@@ -11,6 +11,7 @@ import {
 import { detectListingQuery, answerListingQuery } from "../services/listingChat.js";
 import { handleAskResult } from "../services/unansweredQuestions.js";
 import { looksLikeComplaint } from "../services/departmentSuggestion.js";
+import { isAboutStudent, loadStudentRecords, studentProfileText, studentSummaryReply } from "../services/studentContext.js";
 
 const KB_UNAVAILABLE =
   "Sorry, I'm unable to connect to the university knowledge base at the moment. Please try again later.";
@@ -42,7 +43,9 @@ const validatePrompt = (prompt) => {
 // complaint: it goes to a department via "Register a complaint" instead.
 async function askAndCapture(question, { user, chatId, history, captureText, fallback, logLabel, complaint }) {
   try {
-    const result = await askPython(question, { userId: user._id, chatId, history });
+    // Students: the basics (name, program, semester) so "my program" etc. resolve.
+    const profile = studentProfileText(user);
+    const result = await askPython(question, { userId: user._id, chatId, history, profile });
     if (complaint) {
       const answered = result.answered !== false;
       const content = answered || result.flagged ? result.answer : COMPLAINT_REPLY;
@@ -70,6 +73,30 @@ async function tryListingAnswer(user, text, { complaint }) {
   } catch (error) {
     console.error("listing chat answer failed:", error.message);
     return null;
+  }
+}
+
+// "Who am I", "meri applications", "my issues": answered from the student's
+// own account, career profile, applications and issues (never sent to the
+// admins as an unanswered question). If the AI service is down, a plain
+// summary of the same data is the reply.
+async function tryStudentAnswer(user, text, { history, complaint }) {
+  if (user?.role !== "student" || complaint || !isAboutStudent(text)) return null;
+  let records;
+  try {
+    if ((await moderationCheck(text)).flagged) return null;
+    records = await loadStudentRecords(user);
+    const result = await askPython(text, {
+      userId: user._id,
+      history,
+      profile: studentProfileText(user, records),
+      aboutStudent: true,
+    });
+    if (result.flagged) return { content: result.answer, answered: false, escalated: false, questionId: null };
+    return { content: result.answer, answered: true, escalated: false, questionId: null };
+  } catch (error) {
+    console.error("student profile answer failed:", error.message);
+    return records ? { content: studentSummaryReply(user, records), answered: true, escalated: false, questionId: null } : null;
   }
 }
 
@@ -125,6 +152,7 @@ export const textMessageController = async (req, res) => {
     const suggestComplaint = complaintHint(req.user, question);
 
     const ask =
+      (await tryStudentAnswer(req.user, question, { history, complaint: suggestComplaint })) ||
       (await tryListingAnswer(req.user, question, { complaint: suggestComplaint })) ||
       (await askAndCapture(question, {
         user: req.user,

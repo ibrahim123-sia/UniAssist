@@ -62,7 +62,10 @@ export function cleanSources(raw) {
 // pass a userId — their session id is client-controlled.
 // Returns `{ answer, answered, flagged, sources }` (sources only on answered
 // replies, else undefined); throws when Python is down.
-export async function askPython(question, { userId, chatId, history } = {}) {
+// `profile`: what the bot may know about the signed-in student (see
+// services/studentContext.js). `aboutStudent`: the question is about the
+// student themself, so Python answers from the profile, not the KB.
+export async function askPython(question, { userId, chatId, history, profile, aboutStudent } = {}) {
   const response = await fetch(`${PYTHON_BACKEND_URL}/ask`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...internalHeaders() },
@@ -71,6 +74,8 @@ export async function askPython(question, { userId, chatId, history } = {}) {
       user_id: userId ? String(userId) : undefined,
       chat_id: chatId ? String(chatId) : undefined,
       history: Array.isArray(history) ? history : undefined,
+      profile: profile || undefined,
+      about_student: aboutStudent || undefined,
     }),
     signal: AbortSignal.timeout(ASK_TIMEOUT_MS),
   });

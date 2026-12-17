@@ -168,6 +168,7 @@ MAX_DOCUMENT_BYTES = 20 * 1024 * 1024
 # subject (200) and instruction boilerplate before sending it as `question`.
 MAX_TEXT_CHARS = 4000
 MAX_QUESTION_CHARS = 5000
+MAX_PROFILE_CHARS = 8000  # the student's record sent with /ask
 MAX_HISTORY_ITEMS = 20
 
 
@@ -228,6 +229,11 @@ class QuestionRequest(BaseModel):
     # to the last few messages before sending; Python just forwards it to
     # the LLM as conversational context (does NOT use it for retrieval).
     history: Optional[List[HistoryMessage]] = Field(default=None, max_length=MAX_HISTORY_ITEMS)
+    # Signed-in students: their record as plain text (built by Node). With
+    # about_student the question is about them, so it is answered from the
+    # record instead of the knowledge base.
+    profile: Optional[str] = Field(None, max_length=MAX_PROFILE_CHARS)
+    about_student: bool = False
 
 
 class Source(BaseModel):
@@ -363,9 +369,14 @@ def ask_question(request: QuestionRequest):
     try:
         # Guests send no user_id; they get "log in to register a complaint"
         # instead of a pointer to a button they don't have.
-        answer, answered, sources = rag.ask_detailed(
-            request.question, language=lang, history=history_payload, guest=not request.user_id,
-        )
+        if request.about_student and request.profile:
+            answer = rag.answer_about_student(request.question, request.profile, language=lang, history=history_payload)
+            answered, sources = bool(answer), None
+        else:
+            answer, answered, sources = rag.ask_detailed(
+                request.question, language=lang, history=history_payload, guest=not request.user_id,
+                profile=request.profile,
+            )
     except rag.LLMUnavailableError as exc:
         # Details stay in the server log. Node turns any non-2xx into its own
         # friendly fallback, so provider error text never reaches a student.

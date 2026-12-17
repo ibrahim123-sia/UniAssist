@@ -27,8 +27,8 @@ def fake_rag(monkeypatch):
     result = {"value": ("Tuition is PKR 10,000 per credit hour.", True,
                         [{"title": "Fee Structure", "url": "https://jinnah.edu/fee-structure-scholarship/"}])}
 
-    def ask_detailed(question, language="en", history=None, guest=False):
-        calls.append({"question": question, "language": language, "history": history, "guest": guest})
+    def ask_detailed(question, language="en", history=None, guest=False, profile=None):
+        calls.append({"question": question, "language": language, "history": history, "guest": guest, "profile": profile})
         if isinstance(result["value"], Exception):
             raise result["value"]
         return result["value"]
@@ -185,3 +185,30 @@ def test_question_cluster_endpoint(client, monkeypatch):
 
 def test_kb_qa_delete_only_accepts_qa_ids(client):
     assert client.delete("/kb/qa/web_123", headers=HEADERS).status_code == 400
+
+
+# ---------------------------------------------------------------- the student's own record
+
+def test_about_student_answers_from_the_record_not_the_kb(client, fake_rag, monkeypatch):
+    seen = {}
+
+    def fake_about(question, profile, language="en", history=None):
+        seen.update(question=question, profile=profile)
+        return "You're Hira Baig, a BS Computer Science student."
+
+    monkeypatch.setattr(rag, "answer_about_student", fake_about)
+    r = client.post("/ask", headers=HEADERS, json={
+        "question": "who am i?", "user_id": "b" * 24, "profile": "Name: Hira Baig", "about_student": True,
+    })
+    assert r.status_code == 200
+    body = r.json()
+    assert body["answered"] is True and body["sources"] is None
+    assert body["answer"].startswith("You're Hira Baig")
+    assert seen == {"question": "who am i?", "profile": "Name: Hira Baig"}
+    assert fake_rag["calls"] == [], "the knowledge base is not searched"
+
+
+def test_profile_basics_reach_the_rag_prompt(client, fake_rag):
+    r = client.post("/ask", headers=HEADERS, json={"question": "fee for my program?", "user_id": "b" * 24, "profile": "Program: BSCS"})
+    assert r.status_code == 200
+    assert fake_rag["calls"][0]["profile"] == "Program: BSCS"
