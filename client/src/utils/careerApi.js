@@ -82,8 +82,6 @@ export const downloadCalendar = async (token, listing) => {
   return { success: true };
 };
 
-export const submitOpportunity = (body) =>
-  run(() => axios.post("/api/public/opportunities", body), "Could not send it. Please try again.");
 
 // ---- application tracker
 export const listApplications = (token) =>

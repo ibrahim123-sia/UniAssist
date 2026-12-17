@@ -8,7 +8,7 @@ import { deriveListingCriteria, SCHOLARSHIP_TYPES, SCHOLARSHIP_GROUPS } from "..
 
 export const LISTING_KINDS = ["job", "scholarship", "event"];
 export const LISTING_STATUSES = ["draft", "published", "archived"];
-export const EXTRACTED_BY = ["llm", "heuristic", "manual", "feed", "submission", "catalog"];
+export const EXTRACTED_BY = ["llm", "heuristic", "manual", "feed", "catalog"];
 
 // Max lengths shared by the schema and the controller's input trimming.
 export const LISTING_LIMITS = {
@@ -135,20 +135,6 @@ const listingSchema = new mongoose.Schema(
           lastSeenAt: { type: Date, default: null },
           // Archived by a sync because it left the feed (reopens if it returns).
           autoArchived: { type: Boolean, default: false },
-        },
-        { _id: false }
-      ),
-      default: undefined,
-    },
-    // Posted through the public "Post an opportunity" form (an employer or
-    // the career office); the admin reviews it before publishing.
-    submittedBy: {
-      type: new mongoose.Schema(
-        {
-          name: { type: String, trim: true, maxlength: 120 },
-          email: { type: String, trim: true, maxlength: 200 },
-          organization: { type: String, trim: true, maxlength: 200 },
-          phone: { type: String, trim: true, maxlength: 40 },
         },
         { _id: false }
       ),

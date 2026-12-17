@@ -81,7 +81,6 @@ export const resetEmailHealthCache = () => {
 const ORIGINS = {
   feed: "Official feeds (APIs)",
   catalog: "MS scholarship list",
-  submission: "Sent by employers",
   llm: "Admin: link or document (AI read)",
   heuristic: "Admin: link (basic read)",
   manual: "Admin: typed in",

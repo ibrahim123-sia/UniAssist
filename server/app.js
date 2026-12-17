@@ -12,7 +12,6 @@ import adminRouter from "./routes/adminRoutes.js";
 import listingRouter from "./routes/listingRoutes.js";
 import questionRouter from "./routes/questionRoutes.js";
 import careerRouter from "./routes/careerRoutes.js";
-import publicRouter from "./routes/publicRoutes.js";
 import applicationRouter from "./routes/applicationRoutes.js";
 import assistantRouter from "./routes/assistantRoutes.js";
 import { serveUploadFromRemote, isPrivateUploadPath } from "./services/fileStore.js";
@@ -103,7 +102,6 @@ export function createApp() {
   app.use("/api/listings", listingRouter);
   app.use("/api/question", questionRouter);
   app.use("/api/career", careerRouter);
-  app.use("/api/public", publicRouter);
   app.use("/api/applications", applicationRouter);
   app.use("/api/assistant", assistantRouter);
 

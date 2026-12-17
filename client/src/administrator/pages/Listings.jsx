@@ -325,12 +325,11 @@ const EXTRACTED_BY = {
     "AI extraction was unavailable, so only basic details were picked up. Check every field before publishing.",
   manual: "Added manually.",
   feed: "Imported from the organization's official job board or feed. Updated on every sync, and archived when it closes.",
-  submission: "Sent through the public Post an opportunity form. Check it before publishing.",
   catalog: "From UniAssist's list of yearly Master's scholarships. Check this year's dates on the official page before publishing.",
 };
 
 // Where a listing came from, shown in the table (others: scraped/manual).
-const ORIGIN_LABELS = { feed: "From feed", submission: "Sent by employer", catalog: "MS catalog" };
+const ORIGIN_LABELS = { feed: "From feed", catalog: "MS catalog" };
 
 const ListingEditor = ({ listing, kind, submitting, onClose, onSaved, onDeleted }) => {
   const dispatch = useDispatch();
@@ -493,14 +492,6 @@ const ListingEditor = ({ listing, kind, submitting, onClose, onSaved, onDeleted 
                   <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" style={{ color: C.warning }} />
                 )}
                 {EXTRACTED_BY[listing.extractedBy] || ""}
-              </p>
-            )}
-            {!isNew && listing.submittedBy?.email && (
-              <p className="text-xs px-3 py-2 rounded-control border" style={{ borderColor: C.border, color: C.text }}>
-                Sent by <b>{listing.submittedBy.name}</b>
-                {listing.submittedBy.organization && <> ({listing.submittedBy.organization})</>} ·{" "}
-                <a href={`mailto:${listing.submittedBy.email}`} style={{ color: C.link }}>{listing.submittedBy.email}</a>
-                {listing.submittedBy.phone && <> · {listing.submittedBy.phone}</>}
               </p>
             )}
 

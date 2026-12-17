@@ -174,16 +174,6 @@ export const liveJobSearchLimiter = rateLimit({
   message: tooMany("Too many searches. Please wait a minute."),
 });
 
-// Public "Post an opportunity" form (no login) — by IP.
-export const opportunitySubmitLimiter = rateLimit({
-  windowMs: 60 * 60 * 1000,
-  limit: 5,
-  standardHeaders: "draft-8",
-  legacyHeaders: false,
-  keyGenerator: (req) => ipKeyGenerator(req.ip),
-  message: tooMany("Too many submissions from this network. Please try again later."),
-});
-
 // Career Assistant turns — each is an LLM call.
 export const staffDraftLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,

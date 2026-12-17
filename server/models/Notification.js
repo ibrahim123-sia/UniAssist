@@ -24,7 +24,6 @@ const notificationSchema = new mongoose.Schema(
         "issue_feedback",
         "listing_match",
         "listing_deadline",
-        "listing_submitted",
         "application_reminder",
       ],
       required: true,
