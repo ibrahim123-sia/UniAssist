@@ -41,6 +41,18 @@ const AdminQuestions = lazy(() => import("./administrator/pages/Questions"));
 const AdminHealth = lazy(() => import("./administrator/pages/Health"));
 const AdminSettings = lazy(() => import("./administrator/pages/Settings"));
 
+// "/" is the guest chat; a signed-in user (e.g. arriving from an old link,
+// which "*" sends here) goes to their own home instead.
+const HomeRoute = () => {
+  const { user, loadingUser } = useSelector((s) => s.auth);
+  if (loadingUser) return <PageFallback />;
+  if (user && !user.isBlocked) {
+    const home = user.role === "staff" ? "/staff/dashboard" : user.role === "admin" ? "/admin/dashboard" : "/chat";
+    return <Navigate to={home} replace />;
+  }
+  return <GuestChat />;
+};
+
 const App = () => {
   const dispatch = useDispatch();
   const token = useSelector((s) => s.auth.token);
@@ -111,7 +123,7 @@ const App = () => {
       <Suspense fallback={<PageFallback />}>
       <Routes>
         {/* Public routes */}
-        <Route path="/" element={<GuestChat />} />
+        <Route path="/" element={<HomeRoute />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
 

@@ -247,6 +247,8 @@ const Departments = () => {
                     {d.isActive ? (
                       <button
                         onClick={() => setConfirmDeactivate(d)}
+                        aria-label={`Deactivate ${d.name}`}
+                        title="Deactivate"
                         className="p-1.5 rounded transition-colors"
                         style={{ color: C.muted }}
                         onMouseEnter={(e) => (e.currentTarget.style.color = C.danger)}

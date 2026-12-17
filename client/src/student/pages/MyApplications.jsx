@@ -131,7 +131,7 @@ const MyApplications = () => {
                   <span className="w-9 h-9 rounded-control bg-icon-box text-primary dark:text-link flex items-center justify-center shrink-0">
                     <Icon className="w-4 h-4" />
                   </span>
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-[12rem] flex-1">
                     <Link to={`${page}?id=${a.listingId}`} className="font-bold text-heading hover:text-link">
                       {a.listing?.title}
                     </Link>

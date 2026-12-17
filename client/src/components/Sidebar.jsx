@@ -15,7 +15,7 @@ import {
   Plus,
   Search,
   Trash2,
-  Calendar,
+  CalendarDays,
   X,
   Briefcase,
   AlertCircle,
@@ -41,7 +41,7 @@ const STUDENT_LINKS = [
   { section: "Career" },
   { to: "/jobs", Icon: Briefcase, label: "Jobs" },
   { to: "/scholarships", Icon: GraduationCap, label: "Scholarships" },
-  { to: "/events", Icon: Calendar, label: "Events" },
+  { to: "/events", Icon: CalendarDays, label: "Events" },
   { to: "/applications", Icon: ClipboardList, label: "My applications" },
   { to: "/career-profile", Icon: Target, label: "Career profile" },
 ];
