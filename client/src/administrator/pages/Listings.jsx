@@ -25,7 +25,6 @@ import {
   Sparkles,
   FileUp,
   Rss,
-  HeartPulse,
 } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
@@ -102,7 +101,30 @@ const statusTone = (status) =>
       ? { color: C.warning, backgroundColor: C.warningBg }
       : { color: C.muted, backgroundColor: C.surfaceMuted };
 
-const StatusBadge = ({ status }) => {
+// A published listing students no longer see as open: an event that is over
+// ("Ended", under students' Past tab) or a deadline that has passed ("Closed",
+// hidden from students unless they show closed ones).
+const isEnded = (l) => {
+  if (l?.status !== "published") return null;
+  if (l.kind === "event") return moment(l.eventEndDate || l.eventDate).isBefore(moment(), "day") ? "Ended" : null;
+  return l.deadline && moment.utc(l.deadline).isBefore(moment(), "day") ? "Closed" : null;
+};
+
+const StatusBadge = ({ status, ended = null }) => {
+  if (ended) {
+    return (
+      <span
+        className="inline-flex items-center px-2 py-0.5 text-xs rounded-full font-medium bg-surface-muted text-muted border border-border"
+        title={
+          ended === "Ended"
+            ? "Published, but the event is over. Students see it under Past events."
+            : "Published, but the deadline has passed. Students only see it if they show closed listings."
+        }
+      >
+        {ended}
+      </span>
+    );
+  }
   return (
     <span
       className="inline-flex items-center px-2 py-0.5 text-xs rounded-full font-medium capitalize"
@@ -1141,29 +1163,8 @@ const ScrapePanel = ({ kind, onDraft, onOpen, onManual }) => {
   );
 };
 
-// The Sources tab: every official feed (jobs and scholarships) in one place.
-const SourcesView = ({ onChanged }) => (
-  <div className="space-y-4">
-    <div
-      className="rounded-card border p-4 text-sm flex flex-wrap items-center justify-between gap-3"
-      style={{ backgroundColor: C.surface, borderColor: C.border, color: C.text }}
-    >
-      <p>
-        Jobs and scholarships are imported from official public APIs and feeds, not scraped. New ones arrive as
-        drafts in the Jobs and Scholarships tabs, unless a source publishes automatically.
-      </p>
-      <Link
-        to="/admin/health"
-        className="text-xs font-semibold inline-flex items-center gap-1.5 hover:underline"
-        style={{ color: C.link }}
-      >
-        <HeartPulse className="w-3.5 h-3.5" /> Status of every source on System Health
-      </Link>
-    </div>
-    <ListingSourcesPanel kind="job" collapsible={false} onChanged={onChanged} />
-    <ListingSourcesPanel kind="scholarship" collapsible={false} onChanged={onChanged} />
-  </div>
-);
+// The Sources tab: every connected API / feed (jobs, scholarships, events).
+const SourcesView = ({ onChanged }) => <ListingSourcesPanel onChanged={onChanged} />;
 
 const Listings = () => {
   const dispatch = useDispatch();
@@ -1458,7 +1459,7 @@ const Listings = () => {
                     )}
                   </AdminTableCell>
                   <AdminTableCell>
-                    <StatusBadge status={l.status} />
+                    <StatusBadge status={l.status} ended={isEnded(l)} />
                   </AdminTableCell>
                   <AdminTableCell>
                     <span className="text-xs whitespace-nowrap" style={{ color: C.muted }}>

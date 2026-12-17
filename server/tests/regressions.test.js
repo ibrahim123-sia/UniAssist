@@ -85,6 +85,51 @@ describe("listings", () => {
     assert.equal(await Listing.countDocuments({ "source.sourceId": src._id }), 2);
   });
 
+  test("disconnecting a feed takes its listings off the student pages; reconnecting brings them back", async () => {
+    fetchMock.on("GET", /greenhouse.*\/boards\/conn\//, () =>
+      json({ jobs: [{ id: 201, title: "Backend Intern", absolute_url: "https://boards.example.com/201", location: { name: "Karachi, Pakistan" }, content: "" }] })
+    );
+    const src = await ListingSource.create({ provider: "greenhouse", slug: "conn", name: "Conn", kind: "job", autoPublish: true });
+    await http.post(`/api/admin/listing-sources/${src._id}/sync`, { token: admin.token });
+    const visible = async () =>
+      (await http.get("/api/listings?kind=job&search=Backend%20Intern", { token: student.token })).body.listings?.length || 0;
+    assert.equal(await visible(), 1);
+
+    const off = await http.patch(`/api/admin/listing-sources/${src._id}`, { token: admin.token }).send({ enabled: false });
+    assert.equal(off.status, 200, JSON.stringify(off.body));
+    assert.equal(off.body.hidden, 1);
+    assert.equal(off.body.source.counts.hidden, 1);
+    assert.equal(await visible(), 0, "a disconnected source's jobs are hidden");
+
+    const on = await http.patch(`/api/admin/listing-sources/${src._id}`, { token: admin.token }).send({ enabled: true });
+    assert.equal(on.body.restored, 1);
+    assert.equal(await visible(), 1, "reconnecting restores them");
+    const l = await Listing.findOne({ "source.sourceId": src._id }).lean();
+    assert.equal(l.status, "published");
+    assert.equal(l.source.pausedFrom, null);
+  });
+
+  test("an iCal feed adds upcoming events", async () => {
+    const ics = [
+      "BEGIN:VCALENDAR",
+      "BEGIN:VEVENT", "UID:ev-1", "SUMMARY:Robotics Expo", "DTSTART:20991201T090000Z", "DTEND:20991201T170000Z",
+      "LOCATION:MAJU Main Hall", "URL:https://events.example.com/expo", "END:VEVENT",
+      "BEGIN:VEVENT", "UID:ev-old", "SUMMARY:Old Talk", "DTSTART:20200101T090000Z", "END:VEVENT",
+      "END:VCALENDAR",
+    ].join("\r\n");
+    fetchMock.on("GET", /events\.example\.com\/cal\.ics/, () => new Response(ics, { status: 200, headers: { "content-type": "text/calendar" } }));
+    const res = await http
+      .post("/api/admin/listing-sources", { token: admin.token })
+      .send({ provider: "ical", url: "https://events.example.com/cal.ics", name: "MAJU events" });
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    assert.equal(res.body.source.kind, "event");
+    const events = await Listing.find({ "source.sourceId": res.body.source._id }).lean();
+    assert.equal(events.length, 1, "past events are skipped");
+    assert.equal(events[0].kind, "event");
+    assert.equal(events[0].location, "MAJU Main Hall");
+    assert.equal(new Date(events[0].eventDate).toISOString(), "2099-12-01T09:00:00.000Z");
+  });
+
   test("B-05: open-ended listings come after the soonest deadlines", async () => {
     const tag = `Sort${Date.now()}`;
     await listing({ title: `${tag} open-ended`, kind: "scholarship", scholarshipType: "bs_funding", deadline: null });

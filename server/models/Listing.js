@@ -135,6 +135,10 @@ const listingSchema = new mongoose.Schema(
           lastSeenAt: { type: Date, default: null },
           // Archived by a sync because it left the feed (reopens if it returns).
           autoArchived: { type: Boolean, default: false },
+          // Taken off the student pages because the admin disconnected its
+          // source: the status it had ("published" / "draft"), restored on
+          // reconnect.
+          pausedFrom: { type: String, enum: ["published", "draft", null], default: null },
         },
         { _id: false }
       ),

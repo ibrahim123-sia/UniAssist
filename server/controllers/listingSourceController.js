@@ -1,7 +1,8 @@
 import mongoose from "mongoose";
+import crypto from "crypto";
 import ListingSource, { SOURCE_PROVIDERS } from "../models/ListingSource.js";
 import Listing from "../models/Listing.js";
-import { syncSource, syncAllSources, previewSource, seedDefaultSources, ERASMUS_DEFAULT_KEYWORDS } from "../services/listingSources.js";
+import { syncSource, syncAllSources, previewSource, seedDefaultSources, ERASMUS_DEFAULT_KEYWORDS, takeDownSourceListings, restoreSourceListings } from "../services/listingSources.js";
 import { catalogListings } from "../data/msScholarships.js";
 
 // Admin: official feeds that jobs and scholarships are imported from, plus
@@ -16,6 +17,19 @@ const PROVIDER_HELP = {
   ashby: "jobs.ashbyhq.com/<name>",
   smartrecruiters: "jobs.smartrecruiters.com/<name>",
   erasmus: "Erasmus Mundus catalogue (no name needed)",
+  rss: "an RSS feed address",
+  ical: "a calendar (.ics) feed address",
+};
+
+// Providers read from a feed address the admin enters.
+const URL_PROVIDERS = ["rss", "ical"];
+const isHttpsUrl = (u) => {
+  try {
+    const url = new URL(u);
+    return url.protocol === "https:" || url.protocol === "http:";
+  } catch {
+    return false;
+  }
 };
 
 // Body → { fields } or { error }. `partial` for PATCH.
@@ -25,9 +39,20 @@ function pickSource(body, { partial = false } = {}) {
   if (!partial || "provider" in b) {
     if (!SOURCE_PROVIDERS.includes(b.provider)) return { error: `provider must be one of: ${SOURCE_PROVIDERS.join(", ")}` };
     f.provider = b.provider;
-    f.kind = b.provider === "erasmus" ? "scholarship" : "job";
+    if (b.provider === "erasmus") f.kind = "scholarship";
+    else if (b.provider === "ical") f.kind = "event";
+    else if (b.provider === "rss") {
+      if (!["job", "scholarship"].includes(b.kind)) return { error: "Choose whether this RSS feed has jobs or scholarships" };
+      f.kind = b.kind;
+    } else f.kind = "job";
   }
-  if (!partial || "slug" in b) {
+  if (!partial && URL_PROVIDERS.includes(f.provider)) {
+    const url = String(b.url || "").trim();
+    if (!isHttpsUrl(url) || url.length > 500) return { error: "Enter the feed's web address (starting with https://)" };
+    f.url = url;
+    // The feed address is the source's identity: a short hash keeps the unique index.
+    f.slug = crypto.createHash("sha1").update(url).digest("hex").slice(0, 16);
+  } else if (!partial || "slug" in b) {
     const slug = String(b.slug || "").trim();
     if (f.provider !== "erasmus" && !SLUG_RE.test(slug)) {
       return { error: "Enter the company's board name from its careers link (letters, numbers, - . _)" };
@@ -53,14 +78,23 @@ function pickSource(body, { partial = false } = {}) {
 }
 
 const withCounts = async (sources) => {
-  const counts = await Listing.aggregate([
-    { $match: { "source.sourceId": { $in: sources.map((s) => s._id) } } },
-    { $group: { _id: { src: "$source.sourceId", status: "$status" }, n: { $sum: 1 } } },
+  const ids = sources.map((s) => s._id);
+  const [counts, hidden] = await Promise.all([
+    Listing.aggregate([
+      { $match: { "source.sourceId": { $in: ids } } },
+      { $group: { _id: { src: "$source.sourceId", status: "$status" }, n: { $sum: 1 } } },
+    ]),
+    // Taken off the student pages by a disconnect (come back on reconnect).
+    Listing.aggregate([
+      { $match: { "source.sourceId": { $in: ids }, "source.pausedFrom": { $in: ["published", "draft"] } } },
+      { $group: { _id: "$source.sourceId", n: { $sum: 1 } } },
+    ]),
   ]);
+  const hiddenBy = Object.fromEntries(hidden.map((h) => [String(h._id), h.n]));
   return sources.map((s) => {
     const mine = counts.filter((c) => String(c._id.src) === String(s._id));
     const by = Object.fromEntries(mine.map((c) => [c._id.status, c.n]));
-    return { ...s.toObject(), counts: { draft: by.draft || 0, published: by.published || 0, archived: by.archived || 0 } };
+    return { ...s.toObject(), counts: { draft: by.draft || 0, published: by.published || 0, archived: by.archived || 0, hidden: hiddenBy[String(s._id)] || 0 } };
   });
 };
 
@@ -80,7 +114,7 @@ export const previewSourceRequest = async (req, res) => {
   const { fields, error } = pickSource({ name: "preview", ...req.body });
   if (error) return res.status(400).json({ success: false, message: error });
   try {
-    const preview = await previewSource({ pakistanOnly: true, keywords: [], ...fields });
+    const preview = await previewSource({ pakistanOnly: !URL_PROVIDERS.includes(fields.provider), keywords: [], ...fields });
     res.json({ success: true, ...preview });
   } catch (err) {
     res.status(400).json({ success: false, message: err.message || "Could not read that board" });
@@ -96,6 +130,7 @@ export const createSource = async (req, res) => {
       fields.pakistanOnly = false;
       if (!fields.keywords?.length) fields.keywords = ERASMUS_DEFAULT_KEYWORDS;
     }
+    if (URL_PROVIDERS.includes(fields.provider)) fields.pakistanOnly = false;
     const existing = await ListingSource.findOne({ provider: fields.provider, slug: fields.slug });
     if (existing && !existing.removed) {
       return res.status(409).json({ success: false, message: "That source is already added" });
@@ -109,6 +144,7 @@ export const createSource = async (req, res) => {
     const source = existing
       ? await ListingSource.findByIdAndUpdate(existing._id, { $set: { ...fields, removed: false, enabled: true } }, { new: true })
       : await ListingSource.create(fields);
+    if (existing) await restoreSourceListings(existing._id);
     const result = await syncSource(source, { adminId: req.user._id });
     const [view] = await withCounts([await ListingSource.findById(source._id)]);
     res.status(201).json({ success: true, source: view, result });
@@ -125,19 +161,32 @@ export const updateSource = async (req, res) => {
     const { provider, slug, ...rest } = req.body || {};
     const { fields, error } = pickSource(rest, { partial: true });
     if (error) return res.status(400).json({ success: false, message: error });
-    const source = await ListingSource.findOneAndUpdate({ _id: req.params.id, removed: { $ne: true } }, { $set: fields }, { new: true });
-    if (!source) return res.status(404).json({ success: false, message: "Source not found" });
+    const before = await ListingSource.findOne({ _id: req.params.id, removed: { $ne: true } });
+    if (!before) return res.status(404).json({ success: false, message: "Source not found" });
+    const source = await ListingSource.findByIdAndUpdate(before._id, { $set: fields }, { new: true });
+    // Disconnect: nothing new comes in and its listings leave the student
+    // pages. Connect: they come back, then a sync picks up anything new.
+    let changed = null;
+    if ("enabled" in fields && fields.enabled !== before.enabled) {
+      if (fields.enabled) {
+        changed = { restored: await restoreSourceListings(source._id) };
+        syncSource(source, { adminId: req.user._id }).catch((e) => console.error("connect sync failed:", e.message));
+      } else {
+        changed = { hidden: await takeDownSourceListings(source._id) };
+      }
+    }
     const [view] = await withCounts([source]);
-    res.json({ success: true, source: view });
+    res.json({ success: true, source: view, ...changed });
   } catch (error) {
     console.error("updateSource error:", error);
     res.status(500).json({ success: false, message: "Failed to update the source" });
   }
 };
 
-// DELETE /api/admin/listing-sources/:id — its listings stay (drafts can be
-// deleted from the list); they just stop syncing. The source is only marked
-// removed, so "Add recommended sources" won't bring it back.
+// DELETE /api/admin/listing-sources/:id — like a disconnect: it stops syncing
+// and its listings leave the student pages. The source is only marked
+// removed, so "Add recommended sources" won't bring it back; adding it again
+// restores it and its listings.
 export const deleteSource = async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: "Source not found" });
@@ -146,7 +195,8 @@ export const deleteSource = async (req, res) => {
       { $set: { removed: true, enabled: false } }
     );
     if (!source) return res.status(404).json({ success: false, message: "Source not found" });
-    res.json({ success: true });
+    const hidden = await takeDownSourceListings(source._id);
+    res.json({ success: true, hidden });
   } catch (error) {
     console.error("deleteSource error:", error);
     res.status(500).json({ success: false, message: "Failed to remove the source" });

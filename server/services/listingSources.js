@@ -126,11 +126,13 @@ export const PROVIDER_INFO = {
   ashby: { label: "Ashby Job Posting API", api: (s) => `https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(s)}`, page: (s) => `https://jobs.ashbyhq.com/${encodeURIComponent(s)}` },
   smartrecruiters: { label: "SmartRecruiters Posting API", api: (s) => `https://api.smartrecruiters.com/v1/companies/${encodeURIComponent(s)}/postings`, page: (s) => `https://jobs.smartrecruiters.com/${encodeURIComponent(s)}` },
   erasmus: { label: "EU Erasmus Mundus catalogue (RSS)", api: () => ERASMUS_RSS, page: () => "https://www.eacea.ec.europa.eu/scholarships/erasmus-mundus-catalogue_en" },
+  rss: { label: "RSS feed", api: (_s, src) => src?.url || null, page: (_s, src) => src?.url || null },
+  ical: { label: "Calendar feed (iCal)", api: (_s, src) => src?.url || null, page: (_s, src) => src?.url || null },
 };
 
 export const sourceEndpoints = (src) => {
   const info = PROVIDER_INFO[src.provider];
-  return info ? { label: info.label, api: info.api(src.slug), page: info.page(src.slug) } : { label: src.provider, api: null, page: null };
+  return info ? { label: info.label, api: info.api(src.slug, src), page: info.page(src.slug, src) } : { label: src.provider, api: null, page: null };
 };
 
 // ------------------------------------------------------------ providers
@@ -325,7 +327,103 @@ const PROVIDERS = {
       };
     });
   },
+
+  // Any RSS 2.0 / Atom feed of jobs or scholarships (e.g. a university's or
+  // an organisation's "opportunities" feed). One item = one listing.
+  async rss(src) {
+    const xml = await getText(src.url);
+    const blocks = xml.includes("<item") ? xml.split(/<item[\s>]/).slice(1) : xml.split(/<entry[\s>]/).slice(1);
+    const tag = (b, name) => decodeEntities(((b.match(new RegExp(`<${name}[^>]*>([\\s\\S]*?)</${name}>`)) || [])[1] || "").replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")).trim();
+    const linkOf = (b) => httpUrl(tag(b, "link")) || httpUrl((b.match(/<link[^>]*href="([^"]+)"/) || [])[1]);
+    return blocks.slice(0, 200).map((b) => {
+      const link = linkOf(b);
+      const title = htmlToText(tag(b, "title")).replace(/\s+/g, " ");
+      return {
+        externalId: tag(b, "guid") || tag(b, "id") || link || title,
+        title,
+        organization: src.name,
+        location: null,
+        locations: [],
+        description: htmlToText(tag(b, "description") || tag(b, "summary") || tag(b, "content")) || null,
+        applyUrl: link,
+        sourceUrl: link,
+        department: "",
+      };
+    });
+  },
+
+  // An iCalendar (.ics) feed of events, the format most calendar apps and
+  // university event pages export. One VEVENT = one event.
+  async ical(src) {
+    const text = (await getText(src.url)).replace(/\r?\n[ \t]/g, ""); // unfold long lines
+    const events = text.split("BEGIN:VEVENT").slice(1).map((b) => b.split("END:VEVENT")[0]);
+    const field = (b, name) => {
+      const m = b.match(new RegExp(`^${name}(?:;[^:\\n]*)?:(.*)$`, "m"));
+      return m ? m[1].trim().replace(/\\n/g, "\n").replace(/\\([,;\\])/g, "$1") : "";
+    };
+    const date = (v) => {
+      const m = v.match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?/);
+      if (!m) return null;
+      const [, y, mo, d, h = "00", mi = "00", se = "00", z] = m;
+      const iso = `${y}-${mo}-${d}T${h}:${mi}:${se}${z ? "Z" : ""}`;
+      const out = new Date(iso);
+      return Number.isNaN(out.getTime()) ? null : out;
+    };
+    const now = Date.now();
+    return events
+      .map((b) => {
+        const start = date(field(b, "DTSTART"));
+        const end = date(field(b, "DTEND"));
+        const url = httpUrl(field(b, "URL"));
+        return {
+          externalId: field(b, "UID") || `${field(b, "SUMMARY")}@${field(b, "DTSTART")}`,
+          title: field(b, "SUMMARY"),
+          organization: src.name,
+          location: field(b, "LOCATION") || null,
+          locations: [],
+          description: field(b, "DESCRIPTION") || null,
+          applyUrl: url,
+          sourceUrl: url || src.url,
+          department: "",
+          eventDate: start,
+          eventEndDate: end && start && end.getTime() >= start.getTime() ? end : null,
+        };
+      })
+      // Upcoming (or still running) events only.
+      .filter((e) => e.title && e.eventDate && (e.eventEndDate || e.eventDate).getTime() >= now - 24 * 3600 * 1000)
+      .slice(0, 200);
+  },
 };
+
+// ------------------------------------------------------------ connect / disconnect
+
+// Disconnect: every live listing from the source leaves the student pages
+// (archived), remembering the status it had so a reconnect can restore it.
+// → number taken down
+export async function takeDownSourceListings(sourceId) {
+  let n = 0;
+  for (const status of ["published", "draft"]) {
+    const r = await Listing.updateMany(
+      { "source.sourceId": sourceId, status },
+      { $set: { status: "archived", "source.pausedFrom": status } }
+    );
+    n += r.modifiedCount || 0;
+  }
+  return n;
+}
+
+// Reconnect: put back what the disconnect took down. → number restored
+export async function restoreSourceListings(sourceId) {
+  let n = 0;
+  for (const status of ["published", "draft"]) {
+    const r = await Listing.updateMany(
+      { "source.sourceId": sourceId, status: "archived", "source.pausedFrom": status },
+      { $set: { status, "source.pausedFrom": null } }
+    );
+    n += r.modifiedCount || 0;
+  }
+  return n;
+}
 
 // ------------------------------------------------------------ sync
 
@@ -364,7 +462,10 @@ function toListing(src, posting, adminId) {
     createdBy: adminId || null,
     source: { sourceId: src._id, provider: src.provider, externalId: String(posting.externalId), lastSeenAt: new Date() },
   };
-  if (kind === "job") {
+  if (kind === "event") {
+    base.eventDate = posting.eventDate || null;
+    base.eventEndDate = posting.eventEndDate || null;
+  } else if (kind === "job") {
     base.employmentType = cap(posting.employmentType, "employmentType");
     base.salary = cap(posting.salary, "salary");
   } else {
@@ -415,7 +516,7 @@ async function runSync(src, adminId) {
       if (existing) {
         // Seen again: refresh the bookkeeping, and reopen one we archived
         // because it had vanished. Admin edits to the text are kept.
-        if (existing.status === "archived" && existing.source.autoArchived) existing.status = "draft";
+        if (existing.status === "archived" && existing.source.autoArchived && !existing.source.pausedFrom) existing.status = "draft";
         existing.source.lastSeenAt = startedAt;
         existing.source.autoArchived = false;
         existing.markModified("source");
@@ -446,6 +547,7 @@ async function runSync(src, adminId) {
     if (postings.length > 0) {
       const gone = await Listing.updateMany(
         { "source.sourceId": src._id, "source.lastSeenAt": { $lt: startedAt }, status: { $ne: "archived" } },
+        // (an archived listing a disconnect paused keeps its pausedFrom)
         { $set: { status: "archived", "source.autoArchived": true } }
       );
       result.archived = gone.modifiedCount || 0;
