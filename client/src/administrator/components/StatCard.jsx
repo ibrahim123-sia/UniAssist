@@ -6,8 +6,8 @@ const StatCard = ({ icon: Icon, label, value, accent, hint, loading }) => {
 
   return (
     <div
-      className="rounded-card border p-4 flex flex-col gap-2"
-      style={{ backgroundColor: C.surface, borderColor: C.border, boxShadow: C.shadowSm }}
+      className="h-full rounded-card border p-4 flex flex-col gap-2 shadow-card transition-[box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:shadow-panel motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+      style={{ backgroundColor: C.surface, borderColor: C.border }}
     >
       <div className="flex items-center justify-between">
         <span className="text-xs font-semibold uppercase tracking-wide" style={{ color: C.muted }}>

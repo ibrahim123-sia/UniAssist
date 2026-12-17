@@ -35,6 +35,12 @@ export const C = {
   accentSoft: "var(--accent-soft)",
   sidebarBg: "var(--sidebar-bg)",
   sidebarBorder: "var(--sidebar-border)",
+  sidebarActiveBg: "var(--sidebar-active-bg)",
+  sidebarActiveText: "var(--sidebar-active-text)",
+  sidebarActiveShadow: "var(--sidebar-active-shadow)",
+  heroFrom: "var(--hero-from)",
+  heroTo: "var(--hero-to)",
+  onHero: "var(--on-hero)",
   navHover: "var(--nav-hover)",
   navActiveBg: "var(--nav-active-bg)",
   navActiveText: "var(--nav-active-text)",
@@ -78,7 +84,8 @@ export const readCssVars = (names) => {
  * names (without "--") to get them too, e.g. useChartColors("border", "text-muted").
  */
 export const useChartColors = (...extra) => {
-  const theme = useSelector((s) => s.theme.theme);
+  // Mode and light palette together decide the CSS variables.
+  const theme = useSelector((s) => `${s.theme.theme}:${s.theme.palette}:${s.theme.customColor}`);
   const key = extra.join(",");
   return useMemo(() => {
     const names = key ? key.split(",") : [];

@@ -2,6 +2,7 @@ import React, { Suspense } from "react";
 import { Outlet, useLocation, Link } from "react-router-dom";
 import { C, alpha } from "../../theme/palette";
 import PageFallback from "../../components/PageFallback";
+import ThemeMenu from "../../components/ThemeMenu";
 
 const TITLES = {
   "/admin/dashboard": { title: "Dashboard", subtitle: "Overview of the entire portal" },
@@ -29,8 +30,8 @@ const AdminShell = () => {
         className="px-6 py-5 border-b sticky top-0 z-10 backdrop-blur"
         style={{ borderColor: C.border, backgroundColor: alpha(C.surface, 90) }}
       >
-        <div className="flex items-baseline justify-between gap-4">
-          <div>
+        <div className="flex items-center justify-between gap-4">
+          <div className="min-w-0">
             <h1 className="text-xl font-bold" style={{ color: C.heading }}>
               {meta.title}
             </h1>
@@ -40,13 +41,16 @@ const AdminShell = () => {
               </p>
             )}
           </div>
-          <Link
-            to="/admin/dashboard"
-            className="text-xs font-semibold hidden sm:inline hover:underline"
-            style={{ color: C.link }}
-          >
-            Admin Console
-          </Link>
+          <div className="flex items-center gap-4 shrink-0">
+            <Link
+              to="/admin/dashboard"
+              className="text-xs font-semibold hidden md:inline hover:underline"
+              style={{ color: C.link }}
+            >
+              Admin Console
+            </Link>
+            <ThemeMenu />
+          </div>
         </div>
       </header>
       <main className="p-6">

@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./theme/tokens.css";
+@import "./theme/palettes.css";
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
 
 html, body{
@@ -8,7 +9,134 @@ html, body{
     font-family: var(--font-sans);
 }
 
-/* Smooth Day Desk / Night Desk switch on the main surfaces */
+/* Browser-drawn parts follow the palette too: checkboxes, radios, range
+   sliders and selected text. */
+html{
+    accent-color: var(--primary);
+}
+::selection{
+    background-color: color-mix(in srgb, var(--primary) 22%, transparent);
+}
+
+/* Hue slider in the theme panel: a native range input with a rainbow track
+   (same saturation/lightness as the colour wheel). */
+.hue-slider{
+    --hue-track: linear-gradient(to right, hsl(0 70% 45%), hsl(60 70% 45%), hsl(120 70% 45%), hsl(180 70% 45%), hsl(240 70% 45%), hsl(300 70% 45%), hsl(360 70% 45%));
+    appearance: none;
+    block-size: 1.5rem;
+    margin: 0;
+    background: transparent;
+    cursor: pointer;
+    forced-color-adjust: none;
+}
+.hue-slider::-webkit-slider-runnable-track{
+    block-size: .625rem;
+    border-radius: 999px;
+    background: var(--hue-track);
+}
+.hue-slider::-moz-range-track{
+    block-size: .625rem;
+    border-radius: 999px;
+    background: var(--hue-track);
+}
+.hue-slider::-webkit-slider-thumb{
+    appearance: none;
+    inline-size: 1.125rem;
+    block-size: 1.125rem;
+    margin-block-start: calc((.625rem - 1.125rem) / 2);
+    border-radius: 50%;
+    background: #fff;
+    border: 2px solid var(--text);
+}
+.hue-slider::-moz-range-thumb{
+    inline-size: 1rem;
+    block-size: 1rem;
+    border-radius: 50%;
+    background: #fff;
+    border: 2px solid var(--text);
+}
+.hue-slider:focus-visible{
+    outline: none;
+}
+.hue-slider:focus-visible::-webkit-slider-thumb{
+    box-shadow: var(--focus-ring);
+}
+.hue-slider:focus-visible::-moz-range-thumb{
+    box-shadow: var(--focus-ring);
+}
+
+/* Welcome banner gradient. The oklab version blends more evenly; browsers
+   that don't understand it keep the first line. */
+.hero-gradient{
+    background-image: linear-gradient(120deg, var(--hero-from), var(--hero-to));
+    background-image: linear-gradient(in oklab 120deg, var(--hero-from), var(--hero-to));
+}
+
+/* ---------------------------------------------------------------------
+   Motion. Static by default; movement only when the user has not asked
+   for reduced motion. Only opacity and transform are animated.
+   --------------------------------------------------------------------- */
+@keyframes ua-fade-up{
+    from{ opacity: 0; translate: 0 12px; }
+    to{ opacity: 1; translate: 0 0; }
+}
+@keyframes ua-fade-in{
+    from{ opacity: 0; }
+    to{ opacity: 1; }
+}
+@keyframes ua-float{
+    0%, 100%{ translate: 0 0; }
+    50%{ translate: 0 -6px; }
+}
+/* Page sections / cards appearing */
+.motion-fade-up{
+    @media (prefers-reduced-motion: no-preference){
+        animation: ua-fade-up .45s cubic-bezier(.2, .7, .3, 1) both;
+    }
+}
+/* New chat messages */
+.motion-message{
+    @media (prefers-reduced-motion: no-preference){
+        animation: ua-fade-up .28s ease-out both;
+    }
+}
+/* Children appear one after another (lists of features, suggestions) */
+.motion-stagger > *{
+    --stagger-time: 70ms;
+    --sibling-index: 1;
+    @media (prefers-reduced-motion: no-preference){
+        animation: ua-fade-up .4s cubic-bezier(.2, .7, .3, 1) both;
+        animation-delay: calc(var(--sibling-index) * var(--stagger-time));
+    }
+}
+@supports (animation-delay: calc(sibling-index() * 0.1s)){
+    .motion-stagger > *{
+        animation-delay: calc(sibling-index() * var(--stagger-time));
+    }
+}
+@supports not (animation-delay: calc(sibling-index() * 0.1s)){
+    .motion-stagger > :nth-child(2){ --sibling-index: 2; }
+    .motion-stagger > :nth-child(3){ --sibling-index: 3; }
+    .motion-stagger > :nth-child(4){ --sibling-index: 4; }
+    .motion-stagger > :nth-child(5){ --sibling-index: 5; }
+    .motion-stagger > :nth-child(6){ --sibling-index: 6; }
+}
+/* A gentle bob for a decorative preview; stops after a few cycles */
+.motion-float{
+    @media (prefers-reduced-motion: no-preference){
+        animation: ua-float 5s ease-in-out 3;
+    }
+}
+/* Cards and buttons that lift a little under the pointer */
+.lift{
+    transition: box-shadow .2s, background-color .2s, border-color .2s, color .2s;
+    @media (prefers-reduced-motion: no-preference){
+        transition: box-shadow .2s, background-color .2s, border-color .2s, color .2s, translate .2s;
+        &:hover{ translate: 0 -2px; }
+    }
+}
+
+/* Smooth light / dark switch on the main surfaces */
 body, aside, header, main, nav, section, dialog, input, textarea, select{
     transition: background-color .2s, color .2s, border-color .2s;
 }

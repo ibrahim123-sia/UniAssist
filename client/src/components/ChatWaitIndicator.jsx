@@ -1,5 +1,6 @@
 import React from "react";
 import { useElapsed } from "../utils/useElapsed";
+import BotAvatar from "./BotAvatar";
 
 // What the bot is (probably) doing, by how long the single /ask request has
 // been running. Time-based on purpose: the reply is one HTTP request, so
@@ -19,8 +20,9 @@ const ChatWaitIndicator = ({ startedAt }) => {
   const stage = chatWaitStage(seconds);
 
   return (
-    <div className="flex justify-start my-3" role="status" aria-live="polite">
-      <div className="max-w-[85%] rounded-2xl rounded-tl-[4px] px-3 py-2 bg-ai-bubble text-ai-bubble-text">
+    <div className="motion-message flex items-end gap-2.5 my-3" role="status" aria-live="polite">
+      <BotAvatar size={30} />
+      <div className="max-w-[85%] rounded-2xl rounded-bl-md px-3.5 py-2.5 bg-surface text-text border border-border shadow-card">
         <div className="flex items-center gap-2">
           <span className="flex items-center gap-1" aria-hidden="true">
             {[0, 0.15, 0.3].map((delay) => (

@@ -214,13 +214,15 @@ const Sidebar = ({ isMenuOpen, setIsMenuOpen }) => {
       <Link
         to={to}
         aria-current={active ? "page" : undefined}
-        className={`w-full flex items-center gap-3 px-2 py-1.5 rounded-control transition-colors text-sm focus-ring ${
+        // The selected link is a solid primary pill, so the palette shows at a glance.
+        style={active ? { boxShadow: "var(--sidebar-active-shadow)" } : undefined}
+        className={`w-full flex items-center gap-3 px-2.5 py-2 rounded-control transition-colors text-sm focus-ring ${
           active
-            ? "bg-nav-active-bg text-nav-active-text font-semibold"
+            ? "bg-sidebar-active-bg text-sidebar-active-text font-semibold"
             : "text-text font-medium hover:bg-nav-hover"
         }`}
       >
-        <span className={active ? "text-nav-active-text" : "text-label"}>{icon}</span>
+        <span className={active ? "text-sidebar-active-text" : "text-label"}>{icon}</span>
         <span>{label}</span>
       </Link>
     );
@@ -574,7 +576,7 @@ const Sidebar = ({ isMenuOpen, setIsMenuOpen }) => {
             <div className="flex items-center gap-3 text-label">
               {isDark ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
               <span className="text-sm font-medium text-text">
-                Theme
+                Dark mode
               </span>
             </div>
             <label className="relative inline-flex items-center cursor-pointer">

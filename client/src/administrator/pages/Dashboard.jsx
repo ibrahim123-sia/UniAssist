@@ -28,7 +28,7 @@ import moment from "moment";
 import { fetchAdminStats } from "../../redux/slices/adminStatsSlice";
 import { fetchEmailSettings } from "../../redux/slices/adminSettingsSlice";
 import StatCard from "../components/StatCard";
-import { C, useChartColors } from "../../theme/palette";
+import { C, alpha, useChartColors } from "../../theme/palette";
 
 const POLL_MS = 20000;
 
@@ -37,6 +37,7 @@ const Dashboard = () => {
   const { stats, loading } = useSelector((s) => s.adminStats);
   const emailSource = useSelector((s) => s.adminSettings.email?.source);
   const cc = useChartColors("border", "text-muted");
+  const firstName = useSelector((s) => s.auth.user?.name)?.split(" ")[0] || "Admin";
 
   useEffect(() => {
     dispatch(fetchEmailSettings());
@@ -78,6 +79,53 @@ const Dashboard = () => {
           </span>
         </Link>
       )}
+      <section
+        className="hero-gradient relative overflow-hidden rounded-panel px-6 py-6 sm:px-8"
+        style={{ color: C.onHero, boxShadow: C.shadowLg }}
+      >
+        {/* Decorative shapes: soft white, so they suit every palette */}
+        <div
+          aria-hidden="true"
+          className="absolute -right-12 -top-24 w-72 h-72 rounded-full"
+          style={{ backgroundColor: alpha(C.onHero, 8) }}
+        />
+        <div
+          aria-hidden="true"
+          className="absolute right-44 -bottom-28 w-56 h-56 rounded-full border-[18px]"
+          style={{ borderColor: alpha(C.onHero, 7) }}
+        />
+        <div className="relative flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
+          <div>
+            <p className="text-sm font-medium" style={{ color: alpha(C.onHero, 92) }}>
+              {moment().format("dddd, D MMMM YYYY")}
+            </p>
+            <h2 className="text-2xl font-extrabold mt-1">
+              Welcome back, {firstName}
+            </h2>
+            <p className="text-sm mt-1" style={{ color: alpha(C.onHero, 92) }}>
+              Here is what needs your attention on UniAssist today.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-3">
+            {[
+              { label: "Open issues", value: open, to: "/admin/query" },
+              { label: "Unanswered questions", value: stats?.openQuestions ?? 0, to: "/admin/questions" },
+              { label: "Past SLA", value: escalatedOpen, to: "/admin/query?escalated=true" },
+            ].map((item) => (
+              <Link
+                key={item.label}
+                to={item.to}
+                className="rounded-control px-4 py-2.5 min-w-[7.5rem] border transition-colors focus-ring hover:brightness-110"
+                style={{ backgroundColor: alpha(C.heroTo, 55), borderColor: alpha(C.onHero, 22) }}
+              >
+                <span className="block text-xl font-extrabold leading-tight">{loading && !stats ? "–" : item.value}</span>
+                <span className="block text-xs" style={{ color: alpha(C.onHero, 92) }}>{item.label}</span>
+              </Link>
+            ))}
+          </div>
+        </div>
+      </section>
+
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
         <Link to="/admin/questions" className="block rounded-card focus-ring" title="Review unanswered questions">
           <StatCard

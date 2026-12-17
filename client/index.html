@@ -7,20 +7,37 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#F7F8FC" />
+    <meta name="theme-color" content="#E8F1F0" />
     <meta name="description" content="UniAssist — AI-powered assistant for Muhammad Ali Jinnah University students" />
     <title>UniAssist</title>
-    <!-- Apply the saved theme before React renders so the page never
-         flashes the wrong mode. Day Desk (light) is the default. -->
+    <!-- Apply the saved theme and light palette before React renders so the
+         page never flashes the wrong colours. Emerald Green Deep (light) is
+         the default.
+         Palette ids and backgrounds mirror PALETTES in redux/slices/themeSlice.js. -->
     <script>
       (function () {
+        var bgs = { emerald: "#E8F1F0", daydesk: "#EEF1FB", scholar: "#ECEDEB", campus: "#E9F2EC", lavender: "#F0EEFA", lagoon: "#E8F2F2", graphite: "#EBEDF0" };
+        var root = document.documentElement;
         var t = "light";
+        var p = "emerald";
+        var custom = null;
         try {
           if (localStorage.getItem("uniassist-theme") === "dark") t = "dark";
+          var saved = localStorage.getItem("uniassist-palette");
+          if (saved && bgs[saved]) p = saved;
+          // A custom colour: its computed tokens were saved by themeSlice.
+          if (saved === "custom") {
+            custom = JSON.parse(localStorage.getItem("uniassist-custom-vars") || "null");
+            if (custom) p = "custom";
+          }
         } catch (e) {}
-        document.documentElement.setAttribute("data-theme", t);
+        root.setAttribute("data-theme", t);
+        root.setAttribute("data-palette", p);
+        if (custom && t === "light") {
+          for (var k in custom) root.style.setProperty(k, custom[k]);
+        }
         var m = document.querySelector('meta[name="theme-color"]');
-        if (m) m.setAttribute("content", t === "dark" ? "#0A0F1E" : "#F7F8FC");
+        if (m) m.setAttribute("content", t === "dark" ? "#0A1512" : custom ? custom["--bg"] : bgs[p]);
       })();
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />

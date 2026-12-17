@@ -3,7 +3,7 @@ import { useDispatch, useSelector } from "react-redux";
 import { Moon, Sun } from "lucide-react";
 import { toggleTheme } from "../redux/slices/themeSlice";
 
-// 44px square theme button: moon in Day Desk, sun in Night Desk.
+// 44px square theme button: moon in light mode, sun in dark (Night Emerald).
 const ThemeToggle = ({ className = "" }) => {
   const dispatch = useDispatch();
   const isDark = useSelector((s) => s.theme.theme) === "dark";

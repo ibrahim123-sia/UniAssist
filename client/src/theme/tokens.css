@@ -1,13 +1,18 @@
 /* =====================================================================
-   UniAssist design tokens — "Day Desk" (light, default) / "Night Desk" (dark)
+   UniAssist design tokens — "Day Desk" (light base) / "Night Emerald" (dark).
+   The default light theme, Emerald Green Deep, lives in palettes.css.
 
    Every color in the app comes from here. Components use the Tailwind
    names mapped in the @theme block below (bg-surface, text-muted,
    border-border, bg-primary, text-success ...) or, for inline styles,
    the var() strings in src/theme/palette.js.
 
+   The other light palettes (Scholar Navy, Campus Green ...) live in
+   palettes.css and override these :root values via <html data-palette>.
+
    Adding a token:
-     1. Add it to :root (light) AND [data-theme="dark"] below.
+     1. Add it to :root (light) AND [data-theme="dark"] below, AND to every
+        palette in palettes.css.
      2. If components need it as a Tailwind class, map it in @theme inline
         as --color-<name>: var(--<name>);
      3. If inline styles need it, add it to C in src/theme/palette.js.
@@ -19,7 +24,7 @@
   color-scheme: light;
 
   /* Core */
-  --bg: #F7F8FC;
+  --bg: #EEF1FB;
   --surface: #FFFFFF;
   --surface-2: #FFFFFF;
   --border: #E3E7F2;
@@ -65,9 +70,19 @@
   --primary-900: #1A2C66;
 
   /* Layout surfaces */
-  --sidebar-bg: #FFFFFF;
+  --sidebar-bg: #F3F6FE;
+  /* Added: the selected sidebar link is a solid primary pill, so the
+     palette shows at a glance. */
+  --sidebar-active-bg: #3B63E8;
+  --sidebar-active-text: #FFFFFF;
+  --sidebar-active-shadow: 0 6px 16px rgba(59, 99, 232, 0.28);
+  /* Added: dashboard welcome banner gradient and the text colour on it
+     (dark on a light custom colour, see customPalette.js). */
+  --hero-from: #3B63E8;
+  --hero-to: #223C9E;
+  --on-hero: #FFFFFF;
   --sidebar-border: #E3E7F2;
-  --nav-hover: #F2F4FA;
+  --nav-hover: #E9EEFC;
   --nav-active-bg: #EEF2FF;
   --nav-active-text: #3B63E8;
   --table-header-bg: #F5F7FC;
@@ -102,69 +117,78 @@
   --chart-6: #64748B;
 
   /* Shadows */
-  --shadow-sm: 0 1px 2px rgba(11, 18, 48, 0.04), 0 10px 28px rgba(11, 18, 48, 0.06);
-  --shadow-lg: 0 1px 2px rgba(11, 18, 48, 0.04), 0 16px 40px rgba(11, 18, 48, 0.08);
+  /* Shadows carry a little of the primary, so cards pick up the palette. */
+  --shadow-sm: 0 1px 2px rgba(11, 18, 48, 0.05), 0 4px 10px rgba(59, 99, 232, 0.06), 0 14px 32px rgba(59, 99, 232, 0.1);
+  --shadow-lg: 0 2px 4px rgba(11, 18, 48, 0.06), 0 10px 22px rgba(59, 99, 232, 0.1), 0 24px 56px rgba(59, 99, 232, 0.16);
 }
 
 [data-theme="dark"] {
   color-scheme: dark;
 
-  --bg: #0A0F1E;
-  --surface: #10172C;
-  --surface-2: #111833;
-  --border: #1E2747;
-  --border-strong: #26304F;
-  --input-bg: #0B1124;
-  --input-border: #253055;
-  --text: #E6EAF5;
+  /* Night Emerald: the Emerald Green Deep brand on green-black surfaces. */
+  --bg: #0A1512;
+  --surface: #0F1D19;
+  --surface-2: #11211C;
+  --border: #1C302A;
+  --border-strong: #243B34;
+  --input-bg: #0B1714;
+  --input-border: #23382F;
+  --text: #E4F0EB;
   --text-heading: #FFFFFF;
-  --text-muted: #9AA4BF;
-  --text-label: #B8C1DA;
-  --text-pill: #C9D1E8;
-  --placeholder: #6B7699;
-  --primary: #3B63E8;
-  --primary-hover: #2A4BC4;
+  --text-muted: #93AAA1;
+  --text-label: #B3C7BF;
+  --text-pill: #C6D8D1;
+  --placeholder: #64807A;
+  --primary: #1C875A;
+  --primary-hover: #187550;
   --on-primary: #FFFFFF;
-  --link: #9DB4FF;
-  --link-hover: #C3D1FF;
-  --ai-bubble: #182246;
-  --ai-bubble-text: #E6EAF5;
-  --accent: #5EEAD4;
-  --accent-strong: #5EEAD4;
-  --accent-soft: #1B254A;
+  --link: #6EDDA8;
+  --link-hover: #A3EBC8;
+  --ai-bubble: #13261F;
+  --ai-bubble-text: #E4F0EB;
+  --accent: #7CC4E8;
+  --accent-strong: #7CC4E8;
+  --accent-soft: #10232E;
 
-  --surface-muted: #131B33;
-  --ai-bubble-link: #9DB4FF;
-  --icon-box: #16204A;
+  --surface-muted: #102019;
+  --ai-bubble-link: #6EDDA8;
+  --icon-box: #12291F;
 
-  --sidebar-bg: #0D1326;
-  --sidebar-border: #1E2747;
-  --nav-hover: #131B33;
-  --nav-active-bg: #16204A;
-  --nav-active-text: #9DB4FF;
-  --table-header-bg: #0E1529;
-  --row-hover: #121A31;
+  --sidebar-bg: #0C1814;
+  --sidebar-active-bg: #1C875A;
+  --sidebar-active-text: #FFFFFF;
+  --sidebar-active-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+  --hero-from: #1C875A;
+  --hero-to: #145A4F;
+  --on-hero: #FFFFFF;
+  --sidebar-border: #1C302A;
+  --nav-hover: #11231D;
+  --nav-active-bg: #12291F;
+  --nav-active-text: #6EDDA8;
+  --table-header-bg: #0D1A16;
+  --row-hover: #10201B;
   --overlay: rgba(0, 0, 0, 0.6);
 
-  --success: #4ADE95;
-  --success-bg: #0F2A22;
-  --success-border: #1D4D3B;
+  /* Success is lime-green so it never reads as the brand green. */
+  --success: #A3D95B;
+  --success-bg: #1B2610;
+  --success-border: #33461C;
   --warning: #FBBF4C;
   --warning-bg: #2B2210;
   --warning-border: #4D3B17;
   --danger: #F87185;
   --danger-bg: #2E1520;
   --danger-border: #552333;
-  --info: #9DB4FF;
-  --info-bg: #16204A;
-  --info-border: #26304F;
+  --info: #7CC4E8;
+  --info-bg: #10232E;
+  --info-border: #1D3A4A;
 
-  --focus-ring: 0 0 0 3px rgba(59, 99, 232, 0.45);
-  --disabled-bg: #161D33;
-  --disabled-text: #4F5A78;
+  --focus-ring: 0 0 0 3px rgba(110, 221, 168, 0.45);
+  --disabled-bg: #13211C;
+  --disabled-text: #4D6660;
 
-  --chart-1: #6886F2;
-  --chart-2: #5EEAD4;
+  --chart-1: #3FBF86;
+  --chart-2: #7CC4E8;
   --chart-3: #FBBF4C;
   --chart-4: #F472A6;
   --chart-5: #A78BFA;
@@ -172,8 +196,9 @@
 
   /* Dark mode separates with borders, not shadows */
   --shadow-sm: none;
-  --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.35);
+  --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.45);
 }
+
 
 /* Tailwind names for the tokens above. `inline` makes utilities read the
    variable at runtime, so they follow data-theme. */
@@ -220,6 +245,9 @@
 
   --color-sidebar-bg: var(--sidebar-bg);
   --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-active-bg: var(--sidebar-active-bg);
+  --color-sidebar-active-text: var(--sidebar-active-text);
+  --color-on-hero: var(--on-hero);
   --color-nav-hover: var(--nav-hover);
   --color-nav-active-bg: var(--nav-active-bg);
   --color-nav-active-text: var(--nav-active-text);

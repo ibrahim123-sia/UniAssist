@@ -1,5 +1,5 @@
 import React, { memo, useCallback, useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import {
   sendGuestMessage,
@@ -11,68 +11,64 @@ import SourceList from "../components/SourceList";
 import TurnstileWidget from "../components/TurnstileWidget";
 import { TURNSTILE_SITE_KEY } from "../utils/turnstile";
 import ChatWaitIndicator from "../components/ChatWaitIndicator";
-import { toggleTheme as toggleThemeAction } from "../redux/slices/themeSlice";
 import BrandMark from "../components/BrandMark";
-import {
-  Send,
-  Sun,
-  Moon,
-  Mail,
-  Calendar,
-  Book,
-  Info,
-  Sparkles,
-  Users,
-  Building,
-  Wallet,
-  X,
-  RotateCcw,
-  Trash2,
-  MessageCircle,
-} from "lucide-react";
+import BotAvatar from "../components/BotAvatar";
+import ThemeToggle from "../components/ThemeToggle";
+import { ArrowUp, Book, Building, FileText, History, Mic, SquarePen, Ticket, Wallet } from "lucide-react";
 import toast from "react-hot-toast";
 
 const formatClock = (timestamp) =>
   new Date(timestamp || Date.now()).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+// Starter questions, shown as cards while the chat is empty.
+const SUGGESTED_TOPICS = [
+  { icon: Wallet, text: "What is the fee structure for the Bachelor programs?" },
+  { icon: FileText, text: "What documents are required at the time of admission?" },
+  { icon: Building, text: "Is MAJU recognized by H.E.C?" },
+  { icon: Book, text: "In which areas MAJU offer degrees?" },
+];
+
+// What a free account adds (under the starter cards).
+const ACCOUNT_PERKS = [
+  { icon: History, text: "Chats saved to your history" },
+  { icon: Mic, text: "Ask with your voice" },
+  { icon: Ticket, text: "Raise requests to the university" },
+];
 
 // One guest chat bubble. Memoised on the stored message object, so typing in
 // the composer never re-renders (or re-parses the markdown of) old messages.
 const GuestMessage = memo(({ message, onRegister }) => {
   const isUser = message.role === "user";
   return (
-    <div className={`flex items-start gap-2 ${isUser ? "justify-end" : "justify-start"} mb-3`}>
-      {!isUser && (
-        <div className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 bg-accent-soft text-accent-strong">
-          <Sparkles className="w-4 h-4" strokeWidth={2} />
-        </div>
-      )}
-      <div
-        className={`max-w-[85%] md:max-w-[80%] rounded-2xl px-3 py-2 ${
-          isUser
-            ? "bg-primary text-on-primary rounded-br-[4px]"
-            : "bg-ai-bubble text-ai-bubble-text rounded-tl-[4px]"
-        }`}
-      >
-        <div className="flex items-start gap-2">
-          {!isUser ? (
-            <div className="text-sm md:text-base wrap-break-word min-w-0">
+    <div className={`motion-message flex items-end gap-2.5 mb-4 ${isUser ? "justify-end" : "justify-start"}`}>
+      {!isUser && <BotAvatar size={30} className="mb-5" />}
+      <div className={`max-w-[85%] md:max-w-[78%] flex flex-col ${isUser ? "items-end" : "items-start"}`}>
+        <div
+          className={`rounded-2xl px-3.5 py-2.5 ${
+            isUser
+              ? "bg-primary text-on-primary rounded-br-md shadow-card"
+              : "bg-surface text-text border border-border rounded-bl-md shadow-card"
+          }`}
+        >
+          {isUser ? (
+            <p className="text-[15px] wrap-break-word whitespace-pre-wrap">{message.content}</p>
+          ) : (
+            <div className="text-[15px] wrap-break-word min-w-0">
               <MarkdownContent content={message.content} />
               {message.answered !== false && <SourceList sources={message.sources} />}
             </div>
-          ) : (
-            <p className="text-sm md:text-base wrap-break-word whitespace-pre-wrap">{message.content}</p>
+          )}
+          {!isUser && message.answered === false && (
+            <p className="text-sm mt-2 px-2.5 py-2 rounded-control bg-info-bg text-info border border-info-border">
+              <button type="button" onClick={onRegister} className="font-semibold underline underline-offset-2 focus-ring rounded-sm">
+                Create a free account
+              </button>{" "}
+              to send this question to the university directly.
+            </p>
           )}
         </div>
-        {!isUser && message.answered === false && (
-          <p className="text-xs mt-2 px-2 py-1.5 rounded-lg bg-warning-bg text-warning border border-warning-border">
-            <button type="button" onClick={onRegister} className="font-semibold underline underline-offset-2">
-              Register
-            </button>{" "}
-            to ask the university admin directly.
-          </p>
-        )}
-        <p className={`text-xs mt-2 ${isUser ? "text-on-primary/70" : "text-muted"}`}>
-          {formatClock(message.timestamp)}
+        <p className="text-[11px] text-muted mt-1 px-1">
+          {isUser ? "You" : "UniAssist"} · {formatClock(message.timestamp)}
         </p>
       </div>
     </div>
@@ -83,7 +79,7 @@ GuestMessage.displayName = "GuestMessage";
 // The guest input box. Its text lives here, so keystrokes only re-render
 // this component. onSend(text) -> Promise<{ restore?: boolean }>.
 // `awaitingCheck`: the security check above isn't done yet.
-const GuestComposer = memo(({ busy, awaitingCheck, onSend, onRegister }) => {
+const GuestComposer = memo(({ busy, awaitingCheck, onSend }) => {
   const [inputMessage, setInputMessage] = useState("");
 
   const submit = async (e) => {
@@ -103,48 +99,33 @@ const GuestComposer = memo(({ busy, awaitingCheck, onSend, onRegister }) => {
       ? "Complete the security check first"
       : "Send message";
   return (
-    <form
-      onSubmit={submit}
-      className="p-1.5 rounded-card border bg-surface border-border shadow-card"
-    >
-      <div className="flex gap-1.5">
-        <div className="flex-1 relative">
-          <input
-            type="text"
-            value={inputMessage}
-            onChange={(e) => setInputMessage(e.target.value)}
-            maxLength={MAX_GUEST_MESSAGE_CHARS}
-            aria-label="Message"
-            placeholder="Ask about MAJU…"
-            className="w-full px-3 py-2 bg-input-bg outline-none text-text placeholder:text-placeholder text-[15px] rounded-control border border-input-border focus:border-primary focus:shadow-[var(--focus-ring)]"
-          />
-        </div>
+    <form onSubmit={submit}>
+      <div className="flex items-center gap-2 p-1.5 pl-4 rounded-full border border-border bg-surface shadow-panel transition-[border-color,box-shadow] focus-within:border-primary focus-within:shadow-[var(--focus-ring)]">
+        <input
+          type="text"
+          value={inputMessage}
+          onChange={(e) => setInputMessage(e.target.value)}
+          maxLength={MAX_GUEST_MESSAGE_CHARS}
+          aria-label="Message"
+          enterKeyHint="send"
+          placeholder="Ask anything about MAJU…"
+          className="flex-1 min-w-0 h-10 bg-transparent outline-none text-text placeholder:text-placeholder text-[15px]"
+        />
         <button
           type="submit"
           disabled={blocked}
           aria-label={sendLabel}
           title={sendLabel}
-          className={`px-3.5 py-2 rounded-control transition-colors shrink-0 flex items-center justify-center focus-ring ${
+          className={`w-10 h-10 rounded-full shrink-0 flex items-center justify-center transition-colors focus-ring ${
             blocked ? "bg-disabled-bg text-disabled-text cursor-not-allowed" : "bg-primary hover:bg-primary-hover text-on-primary"
           }`}
         >
-          <Send className="w-3.5 h-3.5" strokeWidth={2} />
+          <ArrowUp className="w-5 h-5" strokeWidth={2.4} aria-hidden="true" />
         </button>
       </div>
-
-      <div className="flex items-center justify-between mt-1.5 px-1">
-        <div className="flex items-center gap-1">
-          <div className="w-1.5 h-1.5 rounded-full bg-warning"></div>
-          <span className="text-[10px] text-muted">
-            Guest Mode • Unlimited Messages
-          </span>
-        </div>
-        <div className="text-[10px] text-muted">
-          <button type="button" onClick={onRegister} className="font-semibold text-link hover:text-link-hover hover:underline focus-ring rounded">
-            Register for voice & email →
-          </button>
-        </div>
-      </div>
+      <p className="mt-2 text-center text-[11px] text-muted">
+        UniAssist can make mistakes. Check important details with the university.
+      </p>
     </form>
   );
 });
@@ -163,7 +144,6 @@ const GuestChat = () => {
   // Timestamp while a reply is awaited (drives the typing indicator).
   const [pendingSince, setPendingSince] = useState(null);
   const isLoading = pendingSince !== null;
-  const [isMenuOpen, setIsMenuOpen] = useState(false);
   const busyRef = useRef(false);
 
   // Cloudflare Turnstile (only with VITE_TURNSTILE_SITE_KEY): the server
@@ -183,14 +163,11 @@ const GuestChat = () => {
     setCaptchaKey((k) => k + 1);
   }, []);
 
-  const toggleTheme = () => {
-    dispatch(toggleThemeAction());
-  };
-
   // Scroll to bottom when messages arrive or the typing indicator appears.
+  // (Not for the empty chat: its welcome starts at the top.)
   useEffect(() => {
     const el = messagesContainerRef.current;
-    if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    if (el && (guestMessages.length || isLoading)) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
   }, [guestMessages.length, isLoading]);
 
   const goRegister = useCallback(() => navigate("/register"), [navigate]);
@@ -232,331 +209,137 @@ const GuestChat = () => {
     [dispatch, freshCheck]
   );
 
-  const handleSuggestedTopic = (topic) => {
-    setIsMenuOpen(false);
-    handleSend(topic);
-  };
+  const handleSuggestedTopic = (topic) => handleSend(topic);
 
   const handleClearChat = () => {
     dispatch(clearGuestSession());
     // A new session needs the security check again.
     if (TURNSTILE_SITE_KEY) freshCheck();
-    toast.success("Chat cleared. Start a new conversation.");
+    toast.success("Started a new chat.");
   };
 
-  const suggestedTopics = [
-    {
-      icon: <Wallet className="w-4 h-4" />,
-      text: "What is the fee structure for the Bachelor programs?",
-    },
-    {
-      icon: <Users className="w-4 h-4" />,
-      text: "What documents are required at the time of admission?",
-    },
-    {
-      icon: <Building className="w-4 h-4" />,
-      text: "Is MAJU recognized by H.E.C?",
-    },
-    {
-      icon: <Book className="w-4 h-4" />,
-      text: "In which areas MAJU offer degrees?",
-    },
-    {
-      icon: <Sparkles className="w-4 h-4" />,
-      text: "Does MAJU offer any scholarships?",
-    },
-  ];
+  const hasChat = guestMessages.length > 0;
+  // "New chat" also resets a server session that has no messages shown yet.
+  const canReset = hasChat || Boolean(guestSessionId);
 
   return (
-    <div className="flex h-screen bg-bg">
-      {/* Mobile Overlay */}
-      {isMenuOpen && (
-        <div
-          className="fixed inset-0 bg-overlay z-30 md:hidden"
-          onClick={() => setIsMenuOpen(false)}
-        ></div>
-      )}
+    <div className="flex flex-col h-screen bg-bg">
+      {/* Top bar: no sidebar for guests (no history, no menu to show) */}
+      <header className="flex items-center gap-2 sm:gap-3 px-3 sm:px-6 h-16 border-b border-border bg-surface shrink-0">
+        <Link to="/" className="flex items-center gap-2.5 rounded-control focus-ring shrink-0">
+          <BrandMark size={34} />
+          <span className="hidden sm:block text-[19px] font-extrabold text-heading leading-tight">UniAssist</span>
+        </Link>
+        <span className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full bg-nav-active-bg text-nav-active-text text-xs font-semibold whitespace-nowrap shrink-0">
+          <span className="w-1.5 h-1.5 rounded-full bg-primary" aria-hidden="true" />
+          <span>
+            Guest<span className="hidden min-[400px]:inline"> mode</span>
+          </span>
+        </span>
+        <span className="hidden lg:block text-xs text-muted truncate">This chat isn't saved.</span>
 
-      {/* Sidebar for Guests */}
-      <div
-        className={`flex flex-col h-screen w-64 bg-sidebar-bg border-sidebar-border border-r transition-transform duration-300 fixed md:relative z-40
-      ${isMenuOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"}`}
-      >
-        {/* Close button for mobile */}
-        <button
-          onClick={() => setIsMenuOpen(false)}
-          className="md:hidden absolute top-4 right-4 p-2 rounded-lg hover:bg-nav-hover focus-ring"
-          aria-label="Close menu"
-        >
-          <X className="w-5 h-5 text-label" />
-        </button>
-
-        {/* Logo Section */}
-        <div className="p-6 border-b border-sidebar-border">
-          <div className="flex items-center gap-3">
-            <BrandMark size={34} />
-            <div>
-              <h1 className="text-[19px] font-extrabold text-heading leading-tight">
-                UniAssist
-              </h1>
-              <p className="text-[11px] text-muted">
-                MAJU Student Assistant
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Guest Info */}
-        <div className="p-4 border-b border-sidebar-border">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-full bg-nav-active-bg flex items-center justify-center">
-              <Users className="w-5 h-5 text-nav-active-text" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-semibold text-heading">
-                Guest User
-              </p>
-              <p className="text-xs text-muted">
-                Text Chat Only
-              </p>
-            </div>
-            {guestSessionId && (
-              <button
-                onClick={handleClearChat}
-                className="p-1.5 rounded-md hover:bg-nav-hover focus-ring"
-                title="Clear chat"
-                aria-label="Clear chat"
-              >
-                <Trash2 className="w-4 h-4 text-label" />
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Quick Actions */}
-        <div className="p-4">
-          <button
-            onClick={() => navigate("/register")}
-            className="w-full bg-primary hover:bg-primary-hover text-on-primary font-bold py-2.5 rounded-control flex items-center justify-center gap-2 transition-colors text-sm focus-ring"
+        <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
+          {canReset && (
+            <button
+              onClick={handleClearChat}
+              title="New chat"
+              aria-label="New chat"
+              className="inline-flex items-center gap-1.5 h-10 px-2.5 sm:px-3 rounded-control border border-border text-sm font-semibold text-label hover:bg-nav-hover transition-colors focus-ring"
+            >
+              <SquarePen className="w-4 h-4" aria-hidden="true" />
+              <span className="hidden md:inline">New chat</span>
+            </button>
+          )}
+          <ThemeToggle className="!w-10 !h-10" />
+          <Link
+            to="/login"
+            className="hidden sm:inline-flex items-center h-10 px-3.5 rounded-control text-sm font-semibold text-label hover:bg-nav-hover transition-colors focus-ring"
           >
-            <Sparkles className="w-4 h-4" />
-            Register for Full Access
+            Sign in
+          </Link>
+          <button
+            onClick={goRegister}
+            className="lift inline-flex items-center h-10 px-3 sm:px-3.5 whitespace-nowrap rounded-control bg-primary hover:bg-primary-hover text-on-primary text-sm font-bold focus-ring"
+          >
+            <span className="sm:hidden">Sign up</span>
+            <span className="hidden sm:inline">Create account</span>
           </button>
         </div>
+      </header>
 
-        {/* Suggested Topics */}
-        <div className="flex-1 overflow-y-auto px-4 pb-4">
-          <h3 className="text-[13px] font-semibold text-label mb-3">
-            Quick Start Topics
-          </h3>
-
-          <div className="space-y-2">
-            {suggestedTopics.map((topic, index) => (
-              <button
-                key={index}
-                onClick={() => handleSuggestedTopic(topic.text)}
-                className="w-full text-left p-3 rounded-control transition-colors hover:bg-nav-hover focus-ring"
-              >
-                <div className="flex items-center gap-2 mb-1">
-                  <span className="text-label shrink-0">{topic.icon}</span>
-                  <p className="text-sm font-medium text-text">
-                    {topic.text}
-                  </p>
-                </div>
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Theme & Auth */}
-        <div className="p-4 border-t border-sidebar-border space-y-2">
-          <div className="flex items-center justify-between p-2.5 rounded-control bg-nav-hover">
-            <div className="flex items-center gap-3">
-              {theme === "dark" ? (
-                <Moon className="w-4 h-4 text-label" />
-              ) : (
-                <Sun className="w-4 h-4 text-label" />
-              )}
-              <span className="text-sm font-medium text-text">
-                Theme
-              </span>
-            </div>
-            <label className="relative inline-flex items-center cursor-pointer">
-              <input
-                type="checkbox"
-                checked={theme === "dark"}
-                onChange={toggleTheme}
-                aria-label="Theme"
-                className="sr-only peer"
-              />
-              <div
-                className={`w-10 h-5 rounded-full peer peer-focus-visible:shadow-[var(--focus-ring)] transition-colors ${
-                  theme === "dark" ? "bg-primary" : "bg-border-strong"
-                }`}
-              ></div>
-              <div
-                className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-on-primary transition-transform ${
-                  theme === "dark" ? "translate-x-5" : ""
-                }`}
-              ></div>
-            </label>
-          </div>
-
-          <div className="flex gap-2">
-            <button
-              onClick={() => navigate("/login")}
-              className="flex-1 px-3 py-2 text-sm font-semibold bg-surface border border-border-strong text-label rounded-control hover:bg-nav-hover transition-colors focus-ring"
-            >
-              Login
-            </button>
-            <button
-              onClick={() => navigate("/register")}
-              className="flex-1 px-3 py-2 text-sm font-bold bg-primary hover:bg-primary-hover text-on-primary rounded-control transition-colors focus-ring"
-            >
-              Register
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Main Chat Area */}
-      <div className="flex-1 flex flex-col h-full overflow-hidden md:ml-0">
-        {/* Mobile Header */}
-        <header
-          className="md:hidden sticky top-0 z-10 border-b bg-surface border-border"
-        >
-          <div className="p-4">
-            <div className="flex items-center justify-between">
-              <button
-                onClick={() => setIsMenuOpen(true)}
-                className="p-2 hover:bg-nav-hover rounded-lg focus-ring"
-                aria-label="Open menu"
-              >
-                <svg
-                  className="w-6 h-6 text-label"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth="2"
-                    d="M4 6h16M4 12h16M4 18h16"
-                  />
-                </svg>
-              </button>
-
-              <div className="flex flex-col items-center">
-                <h1 className="text-lg font-extrabold text-heading">
-                  UniAssist
-                </h1>
-                <p className="text-xs text-muted">
-                  Guest Mode
+      {/* Chat area */}
+      <div className="flex-1 flex flex-col overflow-hidden min-h-0">
+        {/* Messages */}
+        <div ref={messagesContainerRef} className="flex-1 overflow-y-auto overscroll-contain">
+          <div className="w-full max-w-3xl mx-auto px-4 md:px-6 py-6">
+            {!hasChat && (
+              <div className="motion-fade-up flex flex-col items-center text-center pt-4 md:pt-10 [@media(max-height:720px)]:pt-0">
+                <BotAvatar size={64} className="[@media(max-height:720px)]:!w-12 [@media(max-height:720px)]:!h-12 [@media(max-height:450px)]:hidden" />
+                <h2 className="mt-4 [@media(max-height:450px)]:mt-0 text-2xl md:text-[28px] font-extrabold text-heading tracking-tight">
+                  Hi, I'm UniAssist
+                </h2>
+                <p className="mt-2 max-w-md text-[15px] text-muted [@media(max-height:450px)]:hidden">
+                  Ask me about admissions, programs, fees, deadlines and campus life at MAJU. I answer from official
+                  university pages.
                 </p>
-              </div>
-
-              {guestSessionId && (
-                <button
-                  onClick={handleClearChat}
-                  className="p-2 hover:bg-nav-hover rounded-lg focus-ring"
-                  title="Clear chat"
-                  aria-label="Clear chat"
-                >
-                  <Trash2 className="w-5 h-5 text-label" />
-                </button>
-              )}
-            </div>
-          </div>
-        </header>
-
-        {/* Guest Limitations Banner */}
-        <div className="px-4 py-2 border-b bg-warning-bg border-warning-border">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <Info className="w-4 h-4 shrink-0 text-warning" />
-              <p className="text-xs font-medium text-warning">
-                Guest Mode: Unlimited text chat • No voice/job/event features • Chat
-                not saved
-              </p>
-            </div>
-            <button
-              onClick={() => navigate("/register")}
-              className="cursor-pointer shrink-0 text-xs text-link hover:text-link-hover hover:underline font-bold focus-ring rounded"
-            >
-              Upgrade →
-            </button>
-          </div>
-        </div>
-
-        {/* Chat Container */}
-        <div className="flex-1 flex flex-col py-4 md:py-6 max-md:py-2 overflow-hidden">
-          {/* Welcome Message when no chats */}
-          {guestMessages.length === 0 && (
-            <div className="w-full max-w-4xl mx-auto px-4 md:px-6">
-            <div className="mb-4 p-4 md:p-6 rounded-card border bg-surface border-border shadow-card">
-              <div className="flex flex-col md:flex-row items-center gap-4">
-                <div className="w-12 h-12 rounded-control flex items-center justify-center bg-primary shrink-0">
-                  <Sparkles className="w-6 h-6 text-on-primary" strokeWidth={2} />
+                <div className="motion-stagger mt-8 [@media(max-height:720px)]:mt-5 w-full grid grid-cols-1 sm:grid-cols-2 gap-3 text-left">
+                  {SUGGESTED_TOPICS.slice(0, 4).map((topic) => (
+                    <button
+                      key={topic.text}
+                      onClick={() => handleSuggestedTopic(topic.text)}
+                      className="lift flex items-start gap-3 p-3 sm:p-4 text-left rounded-card border border-border bg-surface shadow-card hover:border-primary-200 hover:shadow-panel focus-ring"
+                    >
+                      <span className="w-9 h-9 shrink-0 rounded-control bg-icon-box text-nav-active-text flex items-center justify-center">
+                        <topic.icon className="w-[18px] h-[18px]" aria-hidden="true" />
+                      </span>
+                      <span className="text-sm font-medium text-text pt-1.5">{topic.text}</span>
+                    </button>
+                  ))}
                 </div>
-                <div className="flex-1 text-center md:text-left">
-                  <h2 className="text-lg font-bold text-heading mb-2">
-                    Welcome to UniAssist!
-                  </h2>
-                  <p className="text-sm text-muted">
-                    I'm your MAJU assistant. Ask me anything about
-                    admissions, programs, fees, deadlines, and campus
-                    information.
-                    <br />
-                    <span className="font-medium mt-1 block">
-                      Start by typing your question or selecting a topic from
-                      the sidebar.
+
+                {/* What a free account adds */}
+                <div className="mt-6 w-full flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 rounded-card border border-dashed border-border-strong px-4 py-3 text-left">
+                  <ul className="flex-1 flex flex-wrap gap-x-4 gap-y-1.5 text-sm text-label">
+                    {ACCOUNT_PERKS.map((perk) => (
+                      <li key={perk.text} className="inline-flex items-center gap-1.5">
+                        <perk.icon className="w-4 h-4 text-nav-active-text" aria-hidden="true" />
+                        {perk.text}
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="text-sm text-muted shrink-0">
+                    <button onClick={goRegister} className="font-semibold text-link hover:text-link-hover rounded-sm focus-ring">
+                      Create a free account
+                    </button>
+                    <span className="sm:hidden">
+                      {" "}or{" "}
+                      <Link to="/login" className="font-semibold text-link hover:text-link-hover rounded-sm focus-ring">
+                        sign in
+                      </Link>
                     </span>
                   </p>
                 </div>
               </div>
-            </div>
-            </div>
-          )}
+            )}
 
-          {/* Chat Messages Area - Fixed with proper ref */}
-          <div
-            ref={messagesContainerRef}
-            className="flex-1 mb-3 overflow-y-auto overscroll-contain scroll-smooth"
-            style={{
-              WebkitOverflowScrolling: "touch",
-            }}
-          >
-            <div className="w-full max-w-4xl mx-auto px-4 md:px-6">
             {guestMessages.map((message, index) => (
-              <GuestMessage
-                key={`${index}:${message.role}`}
-                message={message}
-                onRegister={goRegister}
-              />
+              <GuestMessage key={`${index}:${message.role}`} message={message} onRegister={goRegister} />
             ))}
 
             {isLoading && <ChatWaitIndicator startedAt={pendingSince} />}
 
-            {/* Invisible element at the end for scrolling reference */}
             <div ref={messagesEndRef} />
-            </div>
           </div>
+        </div>
 
-          {/* Input Area */}
-          <div className="w-full max-w-4xl mx-auto px-4 md:px-6">
+        {/* Composer */}
+        <div className="w-full max-w-3xl mx-auto px-4 md:px-6 pb-4 pt-1">
           {needsCheck && (
             <div className="flex justify-center mb-2">
               <TurnstileWidget key={captchaKey} theme={theme} onToken={setCaptchaToken} />
             </div>
           )}
-          <GuestComposer
-            busy={isLoading}
-            awaitingCheck={needsCheck && !captchaToken}
-            onSend={handleSend}
-            onRegister={goRegister}
-          />
-          </div>
+          <GuestComposer busy={isLoading} awaitingCheck={needsCheck && !captchaToken} onSend={handleSend} />
         </div>
       </div>
     </div>
