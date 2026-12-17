@@ -1,5 +1,7 @@
 # UniAssist Mobile (Expo) — for students
 
+<img src="../.github/assets/mobile-app.png" alt="UniAssist mobile app: sign in, jobs, MS-abroad scholarships and application tracking" width="100%" />
+
 Student app for UniAssist at MAJU (Muhammad Ali Jinnah University). Expo SDK 51 /
 React Native 0.74, TypeScript, React Navigation, Redux Toolkit + redux-persist.
 

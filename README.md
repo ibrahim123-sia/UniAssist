@@ -97,7 +97,7 @@ UniAssist puts every routine student interaction with the university behind one 
 | **Guest** | Web | Chat with the assistant (text only); history kept for the session |
 | **Student** | Web + mobile | Chat with voice and email drafts, raise and track issues, register complaints from chat, rate replies (👎 sends the question to the admin), browse jobs, scholarships and events |
 | **Staff** | Web | Department dashboard, triage and reply to their department's issues, assign tickets, update status |
-| **Admin** | Web | Users, staff and departments, knowledge base, website import, listings, unanswered questions, logs, health and email settings |
+| **Admin** | Web | Users, staff and departments, knowledge base, website import, listings and their sources, chatbot review, logs, health and email settings |
 
 ## 📸 Screenshots
 
@@ -109,6 +109,21 @@ UniAssist puts every routine student interaction with the university behind one 
 | Sign in | Sign in |
 | <img src=".github/assets/register-light.png" alt="Create account — light" /> | <img src=".github/assets/register-dark.png" alt="Create account — dark" /> |
 | Create account | Create account |
+
+### Inside the app
+
+| Student chat | Staff inbox (dark) |
+| :---: | :---: |
+| <img src=".github/assets/student-chat.png" alt="Student chat: matching jobs and the bot answering who the student is" /> | <img src=".github/assets/staff-inbox.png" alt="Staff department inbox in dark mode" /> |
+| Matching jobs as cards, 👍 / 👎 on every reply, and the bot knows the signed-in student | Department inbox with filters, overdue and unassigned issues |
+
+<img src=".github/assets/admin-dashboard.png" alt="Admin dashboard" width="100%" />
+<p align="center"><em>Admin dashboard: what needs attention, counts and recent signups</em></p>
+
+### Mobile app
+
+<img src=".github/assets/mobile-app.png" alt="UniAssist mobile app: sign in, jobs, MS-abroad scholarships and application tracking" width="100%" />
+<p align="center"><em>Sign in · Career → Jobs · Scholarships with the MS-abroad plan · My applications</em></p>
 
 ## 🧰 Tech Stack
 
