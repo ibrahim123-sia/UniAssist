@@ -34,6 +34,14 @@ export interface CareerProfile {
 
 export const apiGetCareerProfile = () => client.get("/api/career/profile");
 export const apiSaveCareerProfile = (profile: Partial<CareerProfile>) => client.put("/api/career/profile", profile);
+// The CV is read for skills on the server and not stored (same as the web).
+// RN's FormData takes { uri, name, type } in place of a Blob.
+export const apiUploadCv = (file: { uri: string; name: string; type: string }) => {
+  const form = new FormData();
+  form.append("cv", file as any);
+  return client.post("/api/career/cv", form, { headers: { "Content-Type": "multipart/form-data" } });
+};
+export const apiRemoveCv = () => client.delete("/api/career/cv");
 
 export const apiSaveListing = (id: string, saved: boolean) =>
   saved ? client.post(`/api/listings/${id}/save`, {}) : client.delete(`/api/listings/${id}/save`);

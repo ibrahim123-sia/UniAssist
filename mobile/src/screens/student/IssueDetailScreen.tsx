@@ -6,6 +6,7 @@ import { useDispatch } from "react-redux";
 import { useHeaderHeight } from "@react-navigation/elements";
 import moment from "moment";
 import { useTheme } from "../../hooks/useTheme";
+import { radius } from "../../theme/palette";
 import { useFocusPolling } from "../../hooks/useFocusPolling";
 import { apiGetIssue, apiStudentReply, apiIssueFeedback, MAX_FEEDBACK_CHARS } from "../../api/issue";
 import { errorMessage } from "../../api/client";
@@ -127,27 +128,27 @@ export default function IssueDetailScreen({ route }: any) {
             <FeedbackView feedback={issue.feedback} title="Your feedback" />
           ) : (
             <Card style={{ marginTop: 12 }}>
-              <Text style={{ color: C.heading, fontWeight: "700" }}>How was this handled?</Text>
+              <Text style={{ color: C.heading, fontWeight: "700" }}>How did the department handle this?</Text>
               <Text style={{ color: C.muted, fontSize: 12, marginTop: 2, marginBottom: 10 }}>
-                Rate the department's response. You can only rate once.
+                Your rating helps the university improve. You can rate once.
               </Text>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
                 <StarRating value={rating} onChange={setRating} size={28} />
                 {rating ? <Text style={{ color: C.muted, fontSize: 12 }}>{RATING_LABELS[rating]}</Text> : null}
               </View>
               <TextInput value={comment} onChangeText={setComment} multiline maxLength={MAX_FEEDBACK_CHARS}
-                placeholder="Comment (optional)" placeholderTextColor={C.placeholder}
+                placeholder="Anything to add? (optional)" placeholderTextColor={C.placeholder}
                 style={{
                   backgroundColor: C.inputBg, color: C.text, borderColor: C.inputBorder, borderWidth: 1,
-                  borderRadius: 12, padding: 12, marginTop: 12, marginBottom: 10, minHeight: 70, textAlignVertical: "top",
+                  borderRadius: radius.control, padding: 12, marginTop: 12, marginBottom: 10, minHeight: 70, textAlignVertical: "top",
                 }} />
-              <Button title="Submit feedback" onPress={onFeedback} loading={ratingSending} loadingTitle="Sending…"
+              <Button title="Submit feedback" onPress={onFeedback} loading={ratingSending} loadingTitle="Submitting…"
                 disabled={rating < 1} />
             </Card>
           )
         ) : null}
 
-        <Text style={{ color: C.heading, fontWeight: "700", fontSize: 15, marginTop: 18, marginBottom: 8 }}>Replies</Text>
+        <Text style={{ color: C.heading, fontWeight: "700", fontSize: 15, marginTop: 18, marginBottom: 8 }}>Conversation</Text>
         <ReplyList replies={issue.replies} emptyText="No replies yet. Staff updates appear here." />
 
         {issue.status !== "Closed" ? (

@@ -8,6 +8,7 @@ import { useTheme } from "../hooks/useTheme";
 import { fileUrl, getAuthToken } from "../api/client";
 import { Card } from "./Card";
 import { statusTone } from "./IssueCard";
+import { Avatar } from "./Avatar";
 
 export const StatusPill: React.FC<{ status: string }> = ({ status }) => {
   const { C } = useTheme();
@@ -88,6 +89,8 @@ export const Attachments: React.FC<{ items?: any[] }> = ({ items }) => {
   );
 };
 
+// The conversation on an issue: staff replies get a green edge and a "Staff"
+// tag (as on the web), the student's own follow-ups stay plain.
 export const ReplyList: React.FC<{ replies?: any[]; emptyText: string }> = ({ replies, emptyText }) => {
   const { C } = useTheme();
   if (!replies?.length) return <Text style={{ color: C.muted }}>{emptyText}</Text>;
@@ -97,12 +100,22 @@ export const ReplyList: React.FC<{ replies?: any[]; emptyText: string }> = ({ re
         // A reply from the department (vs the student's own follow-up).
         const fromDept = !!r.authorRole && r.authorRole !== "student";
         return (
-          <Card key={r._id || i} style={{ marginBottom: 8, borderColor: fromDept ? C.primary : C.border }}>
-            <Text style={{ color: C.muted, fontSize: 11 }}>
-              <Text style={{ color: C.text, fontWeight: "600" }}>{r.authorName}</Text>
-              {fromDept ? "  DEPARTMENT" : ""} · {moment(r.createdAt).fromNow()}
-            </Text>
-            <Text selectable style={{ color: C.text, marginTop: 6 }}>{r.message}</Text>
+          <Card key={r._id || i} style={{ marginBottom: 10, padding: 14, borderColor: fromDept ? C.primary : C.border }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+              <Avatar name={r.authorName} size={30} />
+              <View style={{ flex: 1 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                  <Text style={{ color: C.heading, fontWeight: "700", fontSize: 13.5, flexShrink: 1 }} numberOfLines={1}>{r.authorName}</Text>
+                  {fromDept ? (
+                    <View style={{ paddingHorizontal: 7, paddingVertical: 1, borderRadius: 999, backgroundColor: C.navActiveBg }}>
+                      <Text style={{ color: C.navActiveText, fontSize: 10, fontWeight: "800" }}>Staff</Text>
+                    </View>
+                  ) : null}
+                </View>
+                <Text style={{ color: C.muted, fontSize: 11.5 }}>{moment(r.createdAt).fromNow()}</Text>
+              </View>
+            </View>
+            <Text selectable style={{ color: C.text, marginTop: 10, fontSize: 14, lineHeight: 20 }}>{r.message}</Text>
           </Card>
         );
       })}

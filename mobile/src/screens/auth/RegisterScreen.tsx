@@ -1,5 +1,7 @@
 import React, { useState } from "react";
-import { Text, Alert, KeyboardAvoidingView, Platform, ScrollView, Pressable } from "react-native";
+import { Alert } from "react-native";
+import { UserRound, Mail, Lock, ArrowRight } from "lucide-react-native";
+import { AuthLayout, AuthSwitch } from "../../components/AuthLayout";
 import { Button } from "../../components/Button";
 import { Input } from "../../components/Input";
 import { useTheme } from "../../hooks/useTheme";
@@ -46,25 +48,25 @@ export default function RegisterScreen({ navigation }: any) {
   };
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined}
-      style={{ flex: 1, backgroundColor: C.bg }}>
-      <ScrollView contentContainerStyle={{ padding: 24, paddingTop: 60 }} keyboardShouldPersistTaps="handled">
-        <Text style={{ color: C.text, fontSize: 22, fontWeight: "800" }}>Create your account</Text>
-        <Text style={{ color: C.muted, marginTop: 4, marginBottom: 20 }}>
-          {STUDENT_EMAIL_HINT}.
-        </Text>
-
-        <Input label="Full name" value={name} onChangeText={setName} maxLength={80} />
-        <Input label="Student email" value={email} onChangeText={setEmail}
-          autoCapitalize="none" autoCorrect={false} keyboardType="email-address" />
-        <Input label="Password (min 6)" value={password} onChangeText={setPassword} secureTextEntry />
-        <Input label="Confirm password" value={confirm} onChangeText={setConfirm} secureTextEntry />
-
-        <Button title="Create account" onPress={onSubmit} loading={loading} loadingTitle="Sending code…" />
-        <Pressable onPress={() => navigation.navigate("Login")} style={{ alignItems: "center", marginTop: 18 }}>
-          <Text style={{ color: C.link }}>Already have an account? Sign in</Text>
-        </Pressable>
-      </ScrollView>
-    </KeyboardAvoidingView>
+    <AuthLayout
+      headline="Create your account in under a minute."
+      title="Create your account"
+      subtitle="Sign up with your MAJU student email. We'll send a 6-digit code to confirm it's you."
+      step={1}
+      onBack={() => navigation.goBack()}
+      footer={<AuthSwitch text="Already have an account?" action="Sign in" onPress={() => navigation.navigate("Login")} />}
+    >
+      <Input label="Full name" icon={UserRound} value={name} onChangeText={setName} maxLength={80}
+        placeholder="Ayesha Khan" autoComplete="name" />
+      <Input label="University email" icon={Mail} value={email} onChangeText={setEmail}
+        autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email"
+        placeholder="sp23bscs0178@maju.edu.pk" />
+      <Input label="Password" icon={Lock} value={password} onChangeText={setPassword} secureTextEntry
+        placeholder="At least 6 characters" autoComplete="new-password" />
+      <Input label="Confirm password" icon={Lock} value={confirm} onChangeText={setConfirm} secureTextEntry
+        placeholder="Type it again" autoComplete="new-password" />
+      <Button title="Create account" onPress={onSubmit} loading={loading} loadingTitle="Sending code…"
+        iconRight={<ArrowRight color={C.onPrimary} size={17} />} />
+    </AuthLayout>
   );
 }

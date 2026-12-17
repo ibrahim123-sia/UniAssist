@@ -1,13 +1,18 @@
-import React, { useCallback, useState } from "react";
-import { View, Text, FlatList, RefreshControl, ActivityIndicator } from "react-native";
+import React, { useCallback, useMemo, useState } from "react";
+import { View, Text, FlatList, RefreshControl, ActivityIndicator, ScrollView } from "react-native";
 import { useDispatch, useSelector } from "react-redux";
-import { Plus, AlertCircle } from "lucide-react-native";
+import { Plus, AlertCircle, WifiOff } from "lucide-react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import { useTheme } from "../../hooks/useTheme";
 import { fetchMyIssues } from "../../redux/slices/issueSlice";
 import { IssueCard } from "../../components/IssueCard";
 import { Button } from "../../components/Button";
 import { EmptyState } from "../../components/EmptyState";
+import { FilterChip } from "../../components/FilterChip";
+import { ScreenHeader } from "../../components/ScreenHeader";
+import { radius } from "../../theme/palette";
+
+const FILTERS = ["All", "Pending", "In Progress", "Resolved", "Closed", "Rejected"] as const;
 import type { AppDispatch, RootState } from "../../redux/store";
 
 export default function IssuesScreen({ navigation }: any) {
@@ -19,6 +24,8 @@ export default function IssuesScreen({ navigation }: any) {
   const outbox = useSelector((s: RootState) => s.outbox.items).filter((i) => !i.userId || i.userId === userId);
   // Only a pull shows the refresh spinner.
   const [refreshing, setRefreshing] = useState(false);
+  const [filter, setFilter] = useState<(typeof FILTERS)[number]>("All");
+  const shown = useMemo(() => (filter === "All" ? mine : mine.filter((i: any) => i.status === filter)), [mine, filter]);
 
   const load = useCallback(() => { dispatch(fetchMyIssues()); }, [dispatch]);
   // Refresh when the screen is opened rather than on a timer: every request
@@ -34,38 +41,58 @@ export default function IssuesScreen({ navigation }: any) {
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
-      <View style={{ padding: 14, flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-        <Text style={{ color: C.muted, fontSize: 12, flex: 1 }}>Questions and complaints you sent to departments.</Text>
-        <Button title="New" onPress={() => navigation.navigate("NewIssue")}
-          icon={<Plus color={C.onPrimary} size={16} />} style={{ paddingVertical: 8 }} />
-      </View>
-
-      {outbox.length > 0 && (
-        <View style={{ marginHorizontal: 14, marginBottom: 8, padding: 10, borderRadius: 12, backgroundColor: C.warningBg, borderWidth: 1, borderColor: C.warningBorder }}>
-          <Text style={{ color: C.warning, fontSize: 12 }}>
-            {outbox.length} issue{outbox.length > 1 ? "s" : ""} queued and will be sent when you're back online.
-          </Text>
-        </View>
-      )}
-      {mineError && mine.length === 0 ? (
-        <Text style={{ color: C.danger, marginHorizontal: 14, marginBottom: 8 }}>{mineError}. Pull down to retry.</Text>
-      ) : null}
+      <ScreenHeader icon={AlertCircle} title="My issues" subtitle="Requests you sent to a university department, and their replies." />
 
       <FlatList
-        data={mine}
+        data={shown}
         keyExtractor={(i: any) => i._id}
+        ListHeaderComponent={
+          <View>
+            <View style={{ paddingHorizontal: 16 }}>
+              <Button title="New issue" onPress={() => navigation.navigate("NewIssue")}
+                icon={<Plus color={C.onPrimary} size={18} />} />
+              {outbox.length > 0 && (
+                <View style={{
+                  flexDirection: "row", alignItems: "center", gap: 8, marginTop: 12, padding: 10, borderRadius: radius.control,
+                  backgroundColor: C.warningBg, borderWidth: 1, borderColor: C.warningBorder,
+                }}>
+                  <WifiOff color={C.warning} size={15} />
+                  <Text style={{ color: C.warning, fontSize: 12.5, flex: 1 }}>
+                    {outbox.length} issue{outbox.length > 1 ? "s" : ""} queued; they'll be sent when you're back online.
+                  </Text>
+                </View>
+              )}
+              {mineError && mine.length === 0 ? (
+                <Text style={{ color: C.danger, marginTop: 12 }}>{mineError}. Pull down to retry.</Text>
+              ) : null}
+            </View>
+            {mine.length ? (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false}
+                contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6 }}>
+                {FILTERS.map((f) => {
+                  const n = f === "All" ? mine.length : mine.filter((i: any) => i.status === f).length;
+                  return <FilterChip key={f} label={`${f} ${n}`} active={filter === f} onPress={() => setFilter(f)} />;
+                })}
+              </ScrollView>
+            ) : null}
+          </View>
+        }
         renderItem={({ item }) => (
-          <IssueCard issue={item} onPress={() => navigation.navigate("IssueDetail", { id: item._id })} />
+          <View style={{ paddingHorizontal: 16 }}>
+            <IssueCard issue={item} onPress={() => navigation.navigate("IssueDetail", { id: item._id })} />
+          </View>
         )}
-        contentContainerStyle={{ paddingHorizontal: 14, paddingBottom: 30 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+        contentContainerStyle={{ paddingBottom: 24 }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[C.primary]} tintColor={C.primary} />}
         ListEmptyComponent={
           mineLoading && mine.length === 0 ? (
             <ActivityIndicator color={C.primary} style={{ marginTop: 30 }} />
-          ) : mineError ? null : (
-            <EmptyState icon={<AlertCircle color={C.muted} size={48} />}
+          ) : mineError ? null : mine.length ? (
+            <EmptyState icon={AlertCircle} title={`No ${filter.toLowerCase()} issues`} description="Pick another filter above." />
+          ) : (
+            <EmptyState icon={AlertCircle}
               title="No issues yet"
-              description="Tap New to send a question or complaint to the right department." />
+              description="Fee voucher wrong? Portal not working? Send it to the right department and track the replies here." />
           )
         }
       />

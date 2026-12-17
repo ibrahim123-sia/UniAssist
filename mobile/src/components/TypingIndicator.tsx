@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from "react";
 import { Animated, View, Text } from "react-native";
 import { useTheme } from "../hooks/useTheme";
 import { useElapsed } from "../hooks/useElapsed";
-import { AiAvatar } from "./AiAvatar";
+import { BotAvatar } from "./Brand";
 
 // Same time-based stages as the web chat while one reply is awaited.
 export const replyStage = (seconds: number): string | null =>
@@ -35,13 +35,14 @@ export const TypingIndicator: React.FC<{ startedAt: number }> = ({ startedAt }) 
   const seconds = useElapsed(startedAt);
   const stage = replyStage(seconds);
   return (
-    <View style={{ marginHorizontal: 12, marginVertical: 4 }}
+    <View style={{ marginHorizontal: 14, marginVertical: 7 }}
       accessibilityLiveRegion="polite" accessibilityLabel={stage || "UniAssist is typing"}>
-      <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
-        <AiAvatar />
+      <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8 }}>
+        <BotAvatar size={30} />
         <View style={{
-          flexDirection: "row", gap: 5, paddingHorizontal: 14, paddingVertical: 12,
-          borderRadius: 16, borderTopLeftRadius: 4, backgroundColor: C.aiBubble,
+          flexDirection: "row", gap: 5, paddingHorizontal: 16, paddingVertical: 14,
+          borderRadius: 18, borderBottomLeftRadius: 6, backgroundColor: C.surface,
+          borderWidth: 1, borderColor: C.border,
         }}>
           <Dot delay={0} color={C.muted} />
           <Dot delay={200} color={C.muted} />

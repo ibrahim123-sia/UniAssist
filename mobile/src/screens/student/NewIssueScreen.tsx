@@ -3,7 +3,9 @@ import { View, Text, ScrollView, Alert, ActivityIndicator, Pressable } from "rea
 import { useDispatch, useSelector } from "react-redux";
 import NetInfo from "@react-native-community/netinfo";
 import * as DocumentPicker from "expo-document-picker";
-import { Paperclip, X } from "lucide-react-native";
+import { Paperclip, X, Upload, Check, Send } from "lucide-react-native";
+import { Card } from "../../components/Card";
+import { radius, type Palette } from "../../theme/palette";
 import { Button } from "../../components/Button";
 import { Input } from "../../components/Input";
 import { FilterChip } from "../../components/FilterChip";
@@ -14,8 +16,16 @@ import { fetchMyIssues } from "../../redux/slices/issueSlice";
 import { enqueue } from "../../redux/slices/outboxSlice";
 import type { AppDispatch, RootState } from "../../redux/store";
 
-// Same list as the web form; the server lowercases whatever it receives.
-const CATEGORIES = ["finance", "academics", "IT", "administrative", "hostel", "library", "other"];
+// Same values and labels as the web form; the server lowercases the value.
+const CATEGORIES: [string, string][] = [
+  ["finance", "Fees and finance"],
+  ["academics", "Academics and exams"],
+  ["IT", "IT, email and portals"],
+  ["administrative", "Admin and documents"],
+  ["hostel", "Hostel"],
+  ["library", "Library"],
+  ["other", "Something else"],
+];
 const MAX_TITLE_CHARS = 200;
 const MAX_DESCRIPTION_CHARS = 5000;
 const MAX_FILES = 3;
@@ -49,7 +59,6 @@ export default function NewIssueScreen({ navigation }: any) {
       const { data } = await apiListDepartments();
       const list = (data?.departments || []).filter((d: any) => d.isActive !== false);
       setDepartments(list);
-      setDepartmentId((cur) => cur || list[0]?._id || "");
     } catch (e) {
       setDeptError(errorMessage(e, "Couldn't load departments"));
     } finally {
@@ -82,7 +91,8 @@ export default function NewIssueScreen({ navigation }: any) {
   const onSubmit = async () => {
     const t = title.trim();
     const d = description.trim();
-    if (!t || !d || !departmentId) return Alert.alert("Title, description and department are required");
+    if (!t || !d) return Alert.alert("Add a short title and the details");
+    if (!departmentId) return Alert.alert("Choose a department", "Pick who should handle it in step 2.");
     if (t.length > MAX_TITLE_CHARS) return Alert.alert(`Title must be at most ${MAX_TITLE_CHARS} characters`);
     if (d.length > MAX_DESCRIPTION_CHARS) {
       return Alert.alert(`Description must be at most ${MAX_DESCRIPTION_CHARS} characters`);
@@ -127,68 +137,125 @@ export default function NewIssueScreen({ navigation }: any) {
   };
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ padding: 16, paddingBottom: 40 }}
+    <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: 40 }}
       keyboardShouldPersistTaps="handled">
-      <Input label="Title" value={title} onChangeText={setTitle} maxLength={MAX_TITLE_CHARS} placeholder="Short summary" />
+      <Text style={{ color: C.muted, fontSize: 13, lineHeight: 19, marginBottom: 12 }}>
+        Tell the university what's wrong. Pick the right department so it reaches the right team.
+      </Text>
 
-      <Text style={{ color: C.muted, fontSize: 11, fontWeight: "600", marginBottom: 6, textTransform: "uppercase" }}>Department</Text>
-      {deptLoading ? (
-        <ActivityIndicator style={{ alignSelf: "flex-start", marginBottom: 14 }} color={C.primary} />
-      ) : deptError ? (
-        <Pressable onPress={loadDepartments} style={{ marginBottom: 14 }}>
-          <Text style={{ color: C.danger }}>{deptError}. Tap to retry.</Text>
-        </Pressable>
-      ) : departments.length === 0 ? (
-        <Text style={{ color: C.muted, marginBottom: 14 }}>
-          No departments are set up yet — please contact the administration.
-        </Text>
-      ) : (
-        <View style={{ flexDirection: "row", flexWrap: "wrap", marginBottom: 8 }}>
-          {departments.map((d) => (
-            <FilterChip key={d._id} label={d.code ? `${d.code} · ${d.name}` : d.name}
-              active={departmentId === d._id} onPress={() => setDepartmentId(d._id)} />
+      <Card>
+        <StepTitle n={1} title="What's the problem?" C={C} />
+        <Input label="Short title" value={title} onChangeText={setTitle} maxLength={MAX_TITLE_CHARS}
+          placeholder="e.g. Fee voucher shows the wrong amount" />
+        <Input label="Details" value={description} onChangeText={setDescription} multiline
+          maxLength={MAX_DESCRIPTION_CHARS} placeholder="What happened, when, and what you've already tried."
+          hint="Add your roll number, course code or voucher number if it helps them find your case."
+          style={{ height: 130, textAlignVertical: "top" }} />
+      </Card>
+
+      <Card style={{ marginTop: 12 }}>
+        <StepTitle n={2} title="Who should handle it?" C={C} />
+        <Text style={{ color: C.label, fontSize: 13, fontWeight: "600", marginBottom: 8 }}>Department</Text>
+        {deptLoading ? (
+          <ActivityIndicator style={{ alignSelf: "flex-start", marginBottom: 14 }} color={C.primary} />
+        ) : deptError ? (
+          <Pressable onPress={loadDepartments} style={{ marginBottom: 14 }}>
+            <Text style={{ color: C.danger }}>{deptError}. Tap to retry.</Text>
+          </Pressable>
+        ) : departments.length === 0 ? (
+          <Text style={{ color: C.muted, marginBottom: 14 }}>
+            No departments are set up yet. Please contact the administration.
+          </Text>
+        ) : (
+          <View accessibilityRole="radiogroup" style={{ gap: 6, marginBottom: 14 }}>
+            {departments.map((d) => {
+              const on = departmentId === d._id;
+              return (
+                <Pressable key={d._id} onPress={() => setDepartmentId(d._id)}
+                  accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={d.name}
+                  style={({ pressed }) => ({
+                    flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 10, paddingHorizontal: 12,
+                    borderRadius: radius.control, borderWidth: 1,
+                    borderColor: on ? C.primary : C.border,
+                    backgroundColor: on ? C.navActiveBg : pressed ? C.navHover : C.surface,
+                  })}>
+                  <View style={{
+                    width: 20, height: 20, borderRadius: 10, alignItems: "center", justifyContent: "center",
+                    borderWidth: on ? 0 : 1.5, borderColor: C.borderStrong, backgroundColor: on ? C.primary : "transparent",
+                  }}>
+                    {on ? <Check color={C.onPrimary} size={13} strokeWidth={3} /> : null}
+                  </View>
+                  <Text style={{ color: C.heading, fontSize: 14, fontWeight: on ? "700" : "500", flex: 1 }}>{d.name}</Text>
+                  {d.code ? <Text style={{ color: C.muted, fontSize: 11.5, fontWeight: "700" }}>{d.code}</Text> : null}
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
+        <Text style={{ color: C.label, fontSize: 13, fontWeight: "600", marginBottom: 8 }}>Type of problem</Text>
+        <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
+          {CATEGORIES.map(([value, label]) => (
+            <FilterChip key={value} label={label} active={category === value} onPress={() => setCategory(value)} />
           ))}
         </View>
-      )}
+        <Text style={{ color: C.muted, fontSize: 12, marginTop: 6, lineHeight: 17 }}>
+          Not sure which department?{" "}
+          <Text style={{ color: C.link, fontWeight: "700" }} onPress={() => navigation.navigate("StudentTabs", { screen: "Chats" })}>
+            Describe it in chat
+          </Text>{" "}
+          and UniAssist will suggest one and register it for you.
+        </Text>
+      </Card>
 
-      <Text style={{ color: C.muted, fontSize: 11, fontWeight: "600", marginBottom: 6, textTransform: "uppercase" }}>Category</Text>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", marginBottom: 8 }}>
-        {CATEGORIES.map((c) => (
-          <FilterChip key={c} label={c} active={category === c} onPress={() => setCategory(c)} />
+      <Card style={{ marginTop: 12 }}>
+        <StepTitle n={3} title="Attachments" optional C={C} />
+        <Text style={{ color: C.muted, fontSize: 12, marginBottom: 10 }}>
+          Screenshots or documents: PDF, JPEG, PNG, GIF or WebP. Up to {MAX_FILES} files, 5 MB each.
+        </Text>
+        {files.map((f) => (
+          <View key={f.uri} style={{
+            flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 6, padding: 8,
+            borderRadius: radius.control, backgroundColor: C.surfaceMuted, borderWidth: 1, borderColor: C.border,
+          }}>
+            <Paperclip color={C.muted} size={14} />
+            <Text style={{ color: C.text, fontSize: 12.5, flex: 1 }} numberOfLines={1}>
+              {f.name}{f.size ? ` (${Math.round(f.size / 1024)} KB)` : ""}
+            </Text>
+            <Pressable onPress={() => setFiles((l) => l.filter((x) => x.uri !== f.uri))} hitSlop={8}
+              accessibilityRole="button" accessibilityLabel={`Remove ${f.name}`}>
+              <X color={C.danger} size={16} />
+            </Pressable>
+          </View>
         ))}
-      </View>
-
-      <Input label="Description" value={description} onChangeText={setDescription} multiline
-        maxLength={MAX_DESCRIPTION_CHARS} placeholder="Describe the issue in detail."
-        style={{ height: 140, textAlignVertical: "top" }} />
-
-      <Text style={{ color: C.muted, fontSize: 11, fontWeight: "600", marginBottom: 6, textTransform: "uppercase" }}>
-        Attachments (optional)
-      </Text>
-      <Text style={{ color: C.muted, fontSize: 11, marginBottom: 8 }}>
-        PDF, JPG, PNG, GIF or WebP. Max {MAX_FILES} files, 5MB each.
-      </Text>
-      {files.map((f) => (
-        <View key={f.uri} style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 6 }}>
-          <Paperclip color={C.muted} size={13} />
-          <Text style={{ color: C.text, fontSize: 12, flex: 1 }} numberOfLines={1}>
-            {f.name}{f.size ? ` (${Math.round(f.size / 1024)} KB)` : ""}
-          </Text>
-          <Pressable onPress={() => setFiles((l) => l.filter((x) => x.uri !== f.uri))} accessibilityLabel={`Remove ${f.name}`}>
-            <X color={C.danger} size={16} />
-          </Pressable>
-        </View>
-      ))}
-      {files.length < MAX_FILES && (
-        <Button title="Add files" variant="secondary" onPress={pickFiles}
-          icon={<Paperclip color={C.text} size={14} />} style={{ alignSelf: "flex-start", marginBottom: 16 }} />
-      )}
+        {files.length < MAX_FILES && (
+          <Button title="Add files" variant="secondary" onPress={pickFiles}
+            icon={<Upload color={C.label} size={15} />} style={{ alignSelf: "flex-start" }} />
+        )}
+      </Card>
 
       {deptLoading || deptError || departments.length > 0 ? (
-        <Button title="Submit issue" onPress={onSubmit} loading={submitting}
-          loadingTitle={files.length ? "Uploading & registering…" : "Registering…"}
-          disabled={deptLoading || !departmentId} style={{ marginTop: 8 }} />
+        <>
+          <Button title="Send to department" onPress={onSubmit} loading={submitting}
+            loadingTitle={files.length ? "Uploading & sending…" : "Sending…"}
+            icon={<Send color={C.onPrimary} size={16} />}
+            disabled={deptLoading} style={{ marginTop: 16 }} />
+          <Text style={{ color: C.muted, fontSize: 12, textAlign: "center", marginTop: 8 }}>
+            You'll get a notification when they reply.
+          </Text>
+        </>
       ) : null}
     </ScrollView>
   );
 }
+
+// "1  What's the problem?" heading of a form card, as on the web.
+const StepTitle = ({ n, title, optional, C }: { n: number; title: string; optional?: boolean; C: Palette }) => (
+  <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 14 }}>
+    <View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: C.primary, alignItems: "center", justifyContent: "center" }}>
+      <Text style={{ color: C.onPrimary, fontSize: 12, fontWeight: "800" }}>{n}</Text>
+    </View>
+    <Text style={{ color: C.heading, fontSize: 15, fontWeight: "800" }}>
+      {title}{optional ? <Text style={{ color: C.muted, fontWeight: "500" }}> (optional)</Text> : null}
+    </Text>
+  </View>
+);

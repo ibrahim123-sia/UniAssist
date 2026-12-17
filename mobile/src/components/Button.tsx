@@ -15,12 +15,14 @@ interface Props {
   style?: ViewStyle;
   textStyle?: TextStyle;
   icon?: React.ReactNode;
+  // After the title (e.g. an arrow on "Sign in").
+  iconRight?: React.ReactNode;
 }
 
 export const Button: React.FC<Props> = ({
-  title, onPress, variant = "primary", loading, loadingTitle, disabled, style, textStyle, icon,
+  title, onPress, variant = "primary", loading, loadingTitle, disabled, style, textStyle, icon, iconRight,
 }) => {
-  const { C } = useTheme();
+  const { C, isDark } = useTheme();
   const off = !!(disabled || loading);
   // primary: solid blue. secondary / ghost: outlined neutral. danger: the
   // soft danger tone (readable in both modes).
@@ -44,8 +46,12 @@ export const Button: React.FC<Props> = ({
       style={({ pressed }) => ({
         backgroundColor: greyed ? C.disabledBg : pressed ? look.pressed : look.bg,
         opacity: pressed && variant === "danger" ? 0.85 : 1,
-        paddingVertical: 14,
+        paddingVertical: 13,
         paddingHorizontal: 16,
+        // The primary button lifts slightly off the page in light mode.
+        ...(variant === "primary" && !greyed && !isDark
+          ? { shadowColor: C.primary, shadowOpacity: 0.28, shadowRadius: 10, shadowOffset: { width: 0, height: 5 }, elevation: 3 }
+          : {}),
         borderRadius: radius.control,
         alignItems: "center",
         justifyContent: "center",
@@ -67,6 +73,7 @@ export const Button: React.FC<Props> = ({
         <>
           {icon}
           <Text style={{ color, fontWeight: "700", fontSize: 15, ...textStyle }}>{title}</Text>
+          {iconRight}
         </>
       )}
     </Pressable>

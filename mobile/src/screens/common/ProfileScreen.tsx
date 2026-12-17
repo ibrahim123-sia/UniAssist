@@ -1,7 +1,10 @@
 import React, { useEffect, useState } from "react";
 import { View, Text, ScrollView, Alert, Pressable, ActivityIndicator } from "react-native";
 import { useDispatch, useSelector } from "react-redux";
-import { LogOut, Camera, Moon, Sun, HelpCircle, Target, ClipboardList, ChevronRight } from "lucide-react-native";
+import {
+  LogOut, Camera, Moon, Sun, UserRound, Lock, Palette as PaletteIcon, GraduationCap, Hash, CalendarRange, CalendarCheck,
+} from "lucide-react-native";
+import type { LucideIcon } from "lucide-react-native";
 import * as ImagePicker from "expo-image-picker";
 
 import { useTheme } from "../../hooks/useTheme";
@@ -11,7 +14,10 @@ import { Button } from "../../components/Button";
 import { Input } from "../../components/Input";
 import { UpdateCard } from "../../components/UpdateCard";
 import { logout, setUser, startSession, type User } from "../../redux/slices/authSlice";
-import { toggleTheme } from "../../redux/slices/themeSlice";
+import { setTheme } from "../../redux/slices/themeSlice";
+import { ScreenHeader } from "../../components/ScreenHeader";
+import { Segmented } from "../../components/Segmented";
+import { radius, type Palette } from "../../theme/palette";
 import { apiUpdateProfile, apiChangePassword, type PickedFile } from "../../api/profile";
 import { errorMessage } from "../../api/client";
 import type { AppDispatch, RootState } from "../../redux/store";
@@ -32,15 +38,31 @@ const mimeFromUri = (uri: string) => {
   return "";
 };
 
-const Row = ({ label, value, C }: { label: string; value?: string | number | null; C: any }) =>
+// One fact from the student record (program, roll number, ...).
+const Fact = ({ icon: Icon, label, value, C }: { icon: LucideIcon; label: string; value?: string | number | null; C: Palette }) =>
   value ? (
-    <View style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 6 }}>
-      <Text style={{ color: C.muted, fontSize: 12 }}>{label}</Text>
-      <Text style={{ color: C.text, fontSize: 12, fontWeight: "600", flexShrink: 1, textAlign: "right" }}>
-        {String(value)}
-      </Text>
+    <View style={{
+      width: "48%", flexGrow: 1, padding: 10, borderRadius: radius.control,
+      backgroundColor: C.surfaceMuted, borderWidth: 1, borderColor: C.border,
+    }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+        <Icon color={C.muted} size={12} />
+        <Text style={{ color: C.muted, fontSize: 11 }}>{label}</Text>
+      </View>
+      <Text style={{ color: C.heading, fontSize: 13.5, fontWeight: "700", marginTop: 3 }} numberOfLines={1}>{String(value)}</Text>
     </View>
   ) : null;
+
+// Card title with its icon.
+const Section = ({ icon: Icon, title, text, C }: { icon: LucideIcon; title: string; text?: string; C: Palette }) => (
+  <View style={{ marginBottom: 14 }}>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+      <Icon color={C.navActiveText} size={17} />
+      <Text style={{ color: C.heading, fontWeight: "800", fontSize: 15 }}>{title}</Text>
+    </View>
+    {text ? <Text style={{ color: C.muted, fontSize: 12.5, marginTop: 3 }}>{text}</Text> : null}
+  </View>
+);
 
 export default function ProfileScreen({ navigation }: any) {
   const { C, isDark } = useTheme();
@@ -137,16 +159,18 @@ export default function ProfileScreen({ navigation }: any) {
     : uploadPct < 100 ? `Uploading picture… ${uploadPct}%` : "Saving picture…";
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: C.bg }}
-      contentContainerStyle={{ padding: 14, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
+    <View style={{ flex: 1, backgroundColor: C.bg }}>
+    <ScreenHeader icon={UserRound} title="Your profile" subtitle="Your photo, display name and password." />
+    <ScrollView style={{ flex: 1 }}
+      contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 28 }} keyboardShouldPersistTaps="handled">
       <Card>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
-          <Pressable onPress={onPickAvatar} disabled={saving} accessibilityLabel="Change profile picture">
+          <Pressable onPress={onPickAvatar} disabled={saving} accessibilityRole="button" accessibilityLabel="Change profile picture">
             <View>
-              <Avatar name={user.name} uri={avatar?.uri || user.profilePicture} size={72} />
+              <Avatar name={user.name} uri={avatar?.uri || user.profilePicture} size={68} />
               {saving && avatar ? (
                 <View style={{
-                  position: "absolute", left: 0, top: 0, width: 72, height: 72, borderRadius: 36,
+                  position: "absolute", left: 0, top: 0, width: 68, height: 68, borderRadius: 34,
                   backgroundColor: C.overlay, alignItems: "center", justifyContent: "center",
                 }}>
                   <ActivityIndicator color={C.onPrimary} />
@@ -163,87 +187,59 @@ export default function ProfileScreen({ navigation }: any) {
             </View>
           </Pressable>
           <View style={{ flex: 1 }}>
-            <Text style={{ color: C.heading, fontWeight: "800", fontSize: 18 }}>{user.name}</Text>
-            <Text style={{ color: C.muted, fontSize: 12, marginTop: 2 }}>{user.email}</Text>
-            <Text style={{ color: C.muted, fontSize: 11, marginTop: 4 }}>Student</Text>
+            <Text style={{ color: C.heading, fontWeight: "800", fontSize: 18 }} numberOfLines={1}>{user.name}</Text>
+            <Text style={{ color: C.muted, fontSize: 12.5, marginTop: 2 }} numberOfLines={1}>{user.email}</Text>
+            <View style={{
+              alignSelf: "flex-start", marginTop: 6, paddingHorizontal: 8, paddingVertical: 2, borderRadius: radius.pill,
+              backgroundColor: C.navActiveBg,
+            }}>
+              <Text style={{ color: C.navActiveText, fontSize: 11, fontWeight: "800" }}>Student</Text>
+            </View>
           </View>
         </View>
-        <View style={{ marginTop: 10 }}>
-          <Row label="Program" value={user.program} C={C} />
-          <Row label="Roll number" value={user.rollNumber} C={C} />
-          <Row label="Session" value={user.session ? user.session.toUpperCase() : null} C={C} />
-          <Row label="Admission year" value={user.admissionYear} C={C} />
-        </View>
+        {user.program || user.rollNumber || user.session || user.admissionYear ? (
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 14 }}>
+            <Fact icon={GraduationCap} label="Program" value={user.program} C={C} />
+            <Fact icon={Hash} label="Roll number" value={user.rollNumber} C={C} />
+            <Fact icon={CalendarRange} label="Session" value={user.session ? user.session.toUpperCase() : null} C={C} />
+            <Fact icon={CalendarCheck} label="Admission year" value={user.admissionYear} C={C} />
+          </View>
+        ) : null}
       </Card>
 
-      <Pressable onPress={() => navigation.navigate("MyQuestions")} accessibilityRole="button"
-        style={{ marginTop: 12 }}>
-        <Card style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 14 }}>
-          <HelpCircle color={C.primary} size={20} />
-          <View style={{ flex: 1 }}>
-            <Text style={{ color: C.heading, fontWeight: "700", fontSize: 14 }}>My questions</Text>
-            <Text style={{ color: C.muted, fontSize: 12, marginTop: 2 }}>
-              Questions you sent to the university admin and their answers
-            </Text>
-          </View>
-          <ChevronRight color={C.muted} size={18} />
-        </Card>
-      </Pressable>
-      <Pressable onPress={() => navigation.navigate("CareerProfile")} accessibilityRole="button"
-        style={{ marginTop: 12 }}>
-        <Card style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 14 }}>
-          <Target color={C.primary} size={20} />
-          <View style={{ flex: 1 }}>
-            <Text style={{ color: C.heading, fontWeight: "700", fontSize: 14 }}>Career profile</Text>
-            <Text style={{ color: C.muted, fontSize: 12, marginTop: 2 }}>
-              Skills, semester, CGPA and MS plans used for your match scores
-            </Text>
-          </View>
-          <ChevronRight color={C.muted} size={18} />
-        </Card>
-      </Pressable>
-      <Pressable onPress={() => navigation.navigate("MyApplications")} accessibilityRole="button"
-        style={{ marginTop: 12 }}>
-        <Card style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 14 }}>
-          <ClipboardList color={C.primary} size={20} />
-          <View style={{ flex: 1 }}>
-            <Text style={{ color: C.heading, fontWeight: "700", fontSize: 14 }}>My applications</Text>
-            <Text style={{ color: C.muted, fontSize: 12, marginTop: 2 }}>
-              Jobs and scholarships you're preparing for or have applied to
-            </Text>
-          </View>
-          <ChevronRight color={C.muted} size={18} />
-        </Card>
-      </Pressable>
-
       <Card style={{ marginTop: 12 }}>
-        <Text style={{ color: C.heading, fontWeight: "700", fontSize: 14, marginBottom: 12 }}>Profile</Text>
+        <Section icon={UserRound} title="Your details" text="Your name is shown to university staff on your issues." C={C} />
         <Input label="Display name" value={name} onChangeText={setName} maxLength={80} />
-        <Text style={{ color: C.muted, fontSize: 11, marginBottom: 12 }}>
+        <Text style={{ color: C.muted, fontSize: 11.5, marginBottom: 12 }}>
           {avatar ? "New picture selected. Save to upload it." : "Tap your picture to change it (JPG, PNG, GIF or WebP, max 2MB)."}
         </Text>
         <Button title="Save changes" onPress={onSave} loading={saving} loadingTitle={saveLabel} disabled={!dirty} />
       </Card>
 
       <Card style={{ marginTop: 12 }}>
-        <Text style={{ color: C.heading, fontWeight: "700", fontSize: 14, marginBottom: 12 }}>Change password</Text>
+        <Section icon={Lock} title="Change password" text="You'll need your current password. Choose a new one of at least 6 characters." C={C} />
         <Input label="Current password" value={currentPassword} onChangeText={setCurrentPassword} secureTextEntry />
-        <Input label="New password (min 6)" value={newPassword} onChangeText={setNewPassword} secureTextEntry />
+        <Input label="New password" value={newPassword} onChangeText={setNewPassword} secureTextEntry />
         <Input label="Confirm new password" value={confirmPassword} onChangeText={setConfirmPassword} secureTextEntry />
-        <Button title="Update password" onPress={onChangePassword} loading={changingPw} loadingTitle="Updating…" />
+        <Button title="Update password" onPress={onChangePassword} loading={changingPw} loadingTitle="Updating…"
+          variant="secondary" />
+      </Card>
+
+      <Card style={{ marginTop: 12 }}>
+        <Section icon={PaletteIcon} title="Appearance" C={C} />
+        <Segmented
+          accessibilityLabel="Theme"
+          options={[{ value: "light", label: "Light", icon: Sun }, { value: "dark", label: "Dark", icon: Moon }]}
+          value={isDark ? "dark" : "light"}
+          onChange={(v) => dispatch(setTheme(v))}
+        />
       </Card>
 
       <UpdateCard />
 
-      <Button
-        title={`Theme: ${isDark ? "Dark" : "Light"}`}
-        onPress={() => dispatch(toggleTheme())}
-        variant="secondary"
-        icon={isDark ? <Sun color={C.label} size={16} /> : <Moon color={C.label} size={16} />}
-        style={{ marginTop: 14 }}
-      />
       <Button title="Sign out" onPress={onLogout} variant="danger" icon={<LogOut color={C.danger} size={16} />}
-        style={{ marginTop: 10 }} />
+        style={{ marginTop: 14 }} />
     </ScrollView>
+    </View>
   );
 }

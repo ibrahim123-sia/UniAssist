@@ -9,7 +9,7 @@
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#2E51FC"
+      "backgroundColor": "#1C875A"
     },
     "assetBundlePatterns": [
       "**/*"
@@ -24,7 +24,7 @@
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#2E51FC"
+        "backgroundColor": "#1C875A"
       },
       "package": "edu.maju.uniassist",
       "versionCode": 4,

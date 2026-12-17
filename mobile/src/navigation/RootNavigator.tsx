@@ -19,7 +19,6 @@ import ListingDetailScreen from "../screens/student/ListingDetailScreen";
 import CareerAssistantScreen from "../screens/student/CareerAssistantScreen";
 import MyApplicationsScreen from "../screens/student/MyApplicationsScreen";
 import CareerProfileScreen from "../screens/student/CareerProfileScreen";
-import MyQuestionsScreen from "../screens/student/MyQuestionsScreen";
 import NotificationsScreen from "../screens/common/NotificationsScreen";
 
 const Stack = createNativeStackNavigator();
@@ -39,11 +38,15 @@ export default function RootNavigator() {
   }
 
   const navTheme = isDark ? DarkTheme : DefaultTheme;
+  // Pushed screens: a flat header on the page background, the title in the
+  // heading colour and the back arrow in the brand green.
   const stackHeader = {
     headerShown: true,
-    headerStyle: { backgroundColor: C.surface },
-    headerTitleStyle: { color: C.heading, fontWeight: "700" as const },
-    headerTintColor: C.link,
+    headerStyle: { backgroundColor: C.bg },
+    headerShadowVisible: false,
+    headerTitleStyle: { color: C.heading, fontWeight: "800" as const, fontSize: 17 },
+    headerTintColor: C.navActiveText,
+    contentStyle: { backgroundColor: C.bg },
   };
 
   return (
@@ -64,7 +67,7 @@ export default function RootNavigator() {
             <Stack.Screen name="IssueDetail" component={IssueDetailScreen}
               options={{ ...stackHeader, title: "Issue" }} />
             <Stack.Screen name="NewIssue" component={NewIssueScreen}
-              options={{ ...stackHeader, title: "Submit issue", presentation: "modal" }} />
+              options={{ ...stackHeader, title: "New issue", presentation: "modal" }} />
             <Stack.Screen name="Chat" component={ChatScreen}
               options={{ ...stackHeader, title: "Chat" }} />
             <Stack.Screen name="ListingDetail" component={ListingDetailScreen}
@@ -75,8 +78,6 @@ export default function RootNavigator() {
               options={{ ...stackHeader, title: "My applications" }} />
             <Stack.Screen name="CareerProfile" component={CareerProfileScreen}
               options={{ ...stackHeader, title: "Career profile" }} />
-            <Stack.Screen name="MyQuestions" component={MyQuestionsScreen}
-              options={{ ...stackHeader, title: "My questions" }} />
             <Stack.Screen name="Notifications" component={NotificationsScreen}
               options={{ ...stackHeader, title: "Notifications" }} />
           </>

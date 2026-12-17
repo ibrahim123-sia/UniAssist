@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { View, Text, FlatList, TextInput, Pressable, ActivityIndicator, KeyboardAvoidingView, Platform } from "react-native";
-import { Send, Sparkles } from "lucide-react-native";
+import { ArrowUp, Sparkles } from "lucide-react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { BotAvatar } from "../../components/Brand";
 import { useTheme } from "../../hooks/useTheme";
 import { radius } from "../../theme/palette";
 import { FilterChip } from "../../components/FilterChip";
@@ -37,6 +39,7 @@ const STARTERS: Record<string, string[]> = {
 
 export default function CareerAssistantScreen({ route, navigation }: any) {
   const { C } = useTheme();
+  const insets = useSafeAreaInsets();
   const tab: "job" | "scholarship" | "event" = route.params?.tab || "job";
   const [listing, setListing] = useState<{ id: string; title: string } | null>(route.params?.listing || null);
   const [mode, setMode] = useState<AssistantMode>(route.params?.mode || "chat");
@@ -138,16 +141,22 @@ export default function CareerAssistantScreen({ route, navigation }: any) {
         keyExtractor={(_, i) => String(i)}
         contentContainerStyle={{ padding: 12, paddingBottom: 20 }}
         ListEmptyComponent={
-          <View style={{ gap: 8 }}>
-            <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
-              <Sparkles color={C.primary} size={16} />
-              <Text style={{ color: C.text, fontSize: 13, flex: 1 }}>
+          <View style={{ gap: 10, paddingTop: 8 }}>
+            <View style={{ flexDirection: "row", gap: 10, alignItems: "flex-start", marginBottom: 4 }}>
+              <BotAvatar size={30} />
+              <Text style={{ color: C.text, fontSize: 13.5, lineHeight: 19, flex: 1 }}>
                 I use your career profile and the listings here to recommend, prepare you and run mock interviews. You stay in control.
               </Text>
             </View>
             {(STARTERS[tab] || []).map((s) => (
-              <Pressable key={s} onPress={() => send(s)} style={{ borderWidth: 1, borderColor: C.borderStrong, borderRadius: 12, padding: 10 }}>
-                <Text style={{ color: C.label, fontSize: 13 }}>{s}</Text>
+              <Pressable key={s} onPress={() => send(s)} accessibilityRole="button" accessibilityLabel={s}
+                style={({ pressed }) => ({
+                  flexDirection: "row", alignItems: "center", gap: 10, padding: 12,
+                  borderWidth: 1, borderColor: C.border, borderRadius: radius.card,
+                  backgroundColor: pressed ? C.navHover : C.surface,
+                })}>
+                <Sparkles color={C.navActiveText} size={16} />
+                <Text style={{ color: C.text, fontSize: 13.5, fontWeight: "600", flex: 1 }}>{s}</Text>
               </Pressable>
             ))}
           </View>
@@ -155,9 +164,18 @@ export default function CareerAssistantScreen({ route, navigation }: any) {
         renderItem={({ item, index }) => {
           const mine = item.role === "user";
           return (
-            <View style={{ alignItems: mine ? "flex-end" : "flex-start", marginBottom: 10 }}>
-              <View style={{ maxWidth: "92%", padding: 10, borderRadius: 16, backgroundColor: mine ? C.primary : item.error ? C.dangerBg : C.aiBubble }}>
-                <Text selectable style={{ color: mine ? C.onPrimary : item.error ? C.danger : C.aiBubbleText, fontSize: 14, lineHeight: 20 }}>{item.content}</Text>
+            <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8, justifyContent: mine ? "flex-end" : "flex-start", marginBottom: 12 }}>
+              {mine ? null : <BotAvatar size={28} />}
+              <View style={{
+                maxWidth: "86%", flexShrink: 1, paddingHorizontal: 13, paddingVertical: 10, borderRadius: 18,
+                ...(mine
+                  ? { backgroundColor: C.primary, borderBottomRightRadius: 6 }
+                  : {
+                      backgroundColor: item.error ? C.dangerBg : C.surface, borderBottomLeftRadius: 6,
+                      borderWidth: 1, borderColor: item.error ? C.dangerBorder : C.border,
+                    }),
+              }}>
+                <Text selectable style={{ color: mine ? C.onPrimary : item.error ? C.danger : C.text, fontSize: 14.5, lineHeight: 21 }}>{item.content}</Text>
                 {item.actions?.length ? (
                   <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
                     {/* Calendar files need the web app; the rest work here. */}
@@ -165,8 +183,8 @@ export default function CareerAssistantScreen({ route, navigation }: any) {
                       const key = `${index}-${j}`;
                       return (
                         <Pressable key={key} disabled={done[key] || busy} onPress={() => run(a, key)}
-                          style={{ borderWidth: 1, borderColor: C.primary, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 5, opacity: done[key] ? 0.6 : 1, backgroundColor: C.surface }}>
-                          <Text style={{ color: C.primary, fontSize: 12, fontWeight: "600" }}>{done[key] ? "✓ " : ""}{a.label || a.type}</Text>
+                          style={{ borderWidth: 1, borderColor: C.primary, borderRadius: radius.pill, paddingHorizontal: 11, paddingVertical: 6, opacity: done[key] ? 0.6 : 1, backgroundColor: C.navActiveBg }}>
+                          <Text style={{ color: C.navActiveText, fontSize: 12.5, fontWeight: "700" }}>{done[key] ? "✓ " : ""}{a.label || a.type}</Text>
                         </Pressable>
                       );
                     })}
@@ -178,15 +196,25 @@ export default function CareerAssistantScreen({ route, navigation }: any) {
         }}
         ListFooterComponent={busy ? <ActivityIndicator color={C.muted} style={{ marginTop: 6 }} /> : null}
       />
-      <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8, padding: 10, borderTopWidth: 1, borderColor: C.border, backgroundColor: C.surface }}>
-        <TextInput value={input} onChangeText={setInput} multiline maxLength={4000}
-          placeholder={mode === "interview" ? "Type your answer…" : mode === "review" ? "Paste your text…" : "Ask in English or Roman Urdu…"}
-          placeholderTextColor={C.placeholder}
-          style={{ flex: 1, maxHeight: 120, color: C.text, backgroundColor: C.inputBg, borderColor: C.border, borderWidth: 1, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 8 }} />
-        <Pressable onPress={() => send(input)} disabled={busy || !input.trim()} accessibilityRole="button" accessibilityLabel="Send"
-          style={{ padding: 11, borderRadius: 12, backgroundColor: C.primary, opacity: busy || !input.trim() ? 0.5 : 1 }}>
-          <Send color={C.onPrimary} size={16} />
-        </Pressable>
+      {/* Same rounded composer as the chat. */}
+      <View style={{ paddingHorizontal: 12, paddingTop: 6, paddingBottom: 10 + insets.bottom, backgroundColor: C.bg }}>
+        <View style={{
+          flexDirection: "row", alignItems: "flex-end", gap: 4, padding: 5, paddingLeft: 16,
+          borderRadius: 26, borderWidth: 1, borderColor: C.border, backgroundColor: C.surface,
+        }}>
+          <TextInput value={input} onChangeText={setInput} multiline maxLength={4000}
+            accessibilityLabel="Message"
+            placeholder={mode === "interview" ? "Type your answer…" : mode === "review" ? "Paste your text…" : "Ask in English or Roman Urdu…"}
+            placeholderTextColor={C.placeholder}
+            style={{ flex: 1, maxHeight: 120, color: C.text, fontSize: 15, paddingTop: 10, paddingBottom: 10 }} />
+          <Pressable onPress={() => send(input)} disabled={busy || !input.trim()} accessibilityRole="button" accessibilityLabel="Send"
+            style={({ pressed }) => ({
+              width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center",
+              backgroundColor: busy || !input.trim() ? C.disabledBg : pressed ? C.primaryHover : C.primary,
+            })}>
+            <ArrowUp color={busy || !input.trim() ? C.disabledText : C.onPrimary} size={20} strokeWidth={2.4} />
+          </Pressable>
+        </View>
       </View>
     </KeyboardAvoidingView>
   );

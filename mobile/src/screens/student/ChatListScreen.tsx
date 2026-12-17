@@ -5,18 +5,19 @@ import {
 import { useDispatch, useSelector } from "react-redux";
 import { useFocusEffect } from "@react-navigation/native";
 import moment from "moment";
-import { MessageSquare, Plus } from "lucide-react-native";
+import { MessagesSquare, MessageSquare, Plus, MoreHorizontal } from "lucide-react-native";
 import { useTheme } from "../../hooks/useTheme";
 import {
   fetchChats, createChat, deleteChat, renameChat, type Chat,
 } from "../../redux/slices/chatSlice";
-import { Card } from "../../components/Card";
 import { Button } from "../../components/Button";
 import { EmptyState } from "../../components/EmptyState";
+import { ScreenHeader } from "../../components/ScreenHeader";
+import { radius, cardShadow } from "../../theme/palette";
 import type { AppDispatch, RootState } from "../../redux/store";
 
 export default function ChatListScreen({ navigation }: any) {
-  const { C } = useTheme();
+  const { C, isDark } = useTheme();
   const dispatch = useDispatch<AppDispatch>();
   const { chats, loading, error } = useSelector((s: RootState) => s.chat);
   const [creating, setCreating] = useState(false);
@@ -77,69 +78,100 @@ export default function ChatListScreen({ navigation }: any) {
     setRenaming(null);
   };
 
+  const newChatButton = (
+    <Button title="New chat" onPress={onNewChat} loading={creating} loadingTitle="Starting…"
+      icon={<Plus color={C.onPrimary} size={18} />} />
+  );
+
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
-      <View style={{ padding: 14, flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-        <Text style={{ color: C.muted, fontSize: 12, flex: 1 }}>Long-press a chat to rename or delete it.</Text>
-        <Button title="New" onPress={onNewChat} loading={creating}
-          icon={<Plus color={C.onPrimary} size={16} />} style={{ paddingVertical: 8 }} />
-      </View>
-
-      {error && chats.length === 0 ? (
-        <Text style={{ color: C.danger, marginHorizontal: 14 }}>{error}. Pull down to retry.</Text>
-      ) : null}
+      <ScreenHeader icon={MessagesSquare} title="Chats" subtitle="Ask UniAssist about admissions, fees, jobs and more." />
 
       <FlatList
         data={chats}
         keyExtractor={(c) => c._id}
-        renderItem={({ item }) => {
+        ListHeaderComponent={
+          <View style={{ paddingHorizontal: 16 }}>
+            {newChatButton}
+            {error && chats.length === 0 ? (
+              <Text style={{ color: C.danger, marginTop: 12 }}>{error}. Pull down to retry.</Text>
+            ) : null}
+            {chats.length ? (
+              <Text style={{ color: C.muted, fontSize: 11.5, fontWeight: "800", letterSpacing: 0.8, marginTop: 20, marginBottom: 8 }}>
+                RECENT
+              </Text>
+            ) : null}
+          </View>
+        }
+        renderItem={({ item, index }) => {
           const last = item.messages?.[item.messages.length - 1];
+          const first = index === 0;
+          const lastRow = index === chats.length - 1;
           return (
             <Pressable
               onPress={() => navigation.navigate("Chat", { id: item._id })}
               onLongPress={() => onLongPress(item)}
-              style={{ marginHorizontal: 14 }}
+              accessibilityRole="button"
+              accessibilityLabel={item.name || "New chat"}
+              accessibilityHint="Long-press for rename and delete"
+              style={({ pressed }) => ({
+                marginHorizontal: 16, flexDirection: "row", alignItems: "center", gap: 12,
+                paddingVertical: 12, paddingLeft: 14, paddingRight: 6,
+                backgroundColor: pressed ? C.rowHover : C.surface,
+                borderColor: C.border, borderLeftWidth: 1, borderRightWidth: 1,
+                borderTopWidth: first ? 1 : 0, borderBottomWidth: 1,
+                borderTopLeftRadius: first ? radius.card : 0, borderTopRightRadius: first ? radius.card : 0,
+                borderBottomLeftRadius: lastRow ? radius.card : 0, borderBottomRightRadius: lastRow ? radius.card : 0,
+                ...(lastRow ? cardShadow(isDark) : {}),
+              })}
             >
-              <Card style={{ marginBottom: 10 }}>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-                  <MessageSquare color={C.muted} size={16} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ color: C.text, fontWeight: "600" }} numberOfLines={1}>
-                      {item.name || "New Chat"}
-                    </Text>
-                    {last ? (
-                      <Text style={{ color: C.muted, fontSize: 12, marginTop: 2 }} numberOfLines={1}>
-                        {last.content}
-                      </Text>
-                    ) : null}
-                    <Text style={{ color: C.muted, fontSize: 11, marginTop: 2 }}>
-                      {moment(item.updatedAt).fromNow()}
-                    </Text>
-                  </View>
+              <View style={{
+                width: 38, height: 38, borderRadius: radius.control, backgroundColor: C.iconBox,
+                alignItems: "center", justifyContent: "center",
+              }}>
+                <MessageSquare color={C.navActiveText} size={18} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                  <Text style={{ color: C.heading, fontWeight: "700", fontSize: 14.5, flex: 1 }} numberOfLines={1}>
+                    {item.name || "New chat"}
+                  </Text>
+                  <Text style={{ color: C.muted, fontSize: 11 }}>{moment(item.updatedAt).fromNow(true)}</Text>
                 </View>
-              </Card>
+                <Text style={{ color: C.muted, fontSize: 12.5, marginTop: 2 }} numberOfLines={1}>
+                  {last ? `${last.role === "user" ? "You: " : ""}${last.content}` : "No messages yet"}
+                </Text>
+              </View>
+              <Pressable onPress={() => onLongPress(item)} hitSlop={6}
+                accessibilityRole="button" accessibilityLabel={`More for ${item.name || "this chat"}`}
+                style={({ pressed }) => ({
+                  width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center",
+                  backgroundColor: pressed ? C.navHover : "transparent",
+                })}>
+                <MoreHorizontal color={C.muted} size={18} />
+              </Pressable>
             </Pressable>
           );
         }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[C.primary]} tintColor={C.primary} />}
         ListEmptyComponent={
           loading || error ? null : (
-            <EmptyState icon={<MessageSquare color={C.muted} size={48} />}
-              title="No chats yet" description="Tap New to start chatting with UniAssist." />
+            <EmptyState icon={MessagesSquare}
+              title="No chats yet" description="Start a new chat and ask about admissions, fees, deadlines or jobs." />
           )
         }
-        contentContainerStyle={{ paddingBottom: 30 }}
+        contentContainerStyle={{ paddingBottom: 24 }}
       />
 
       <Modal visible={!!renaming} transparent animationType="fade" onRequestClose={() => setRenaming(null)}>
         <View style={{ flex: 1, backgroundColor: C.overlay, justifyContent: "center", padding: 24 }}>
-          <View style={{ backgroundColor: C.surface, borderRadius: 22, padding: 20, borderWidth: 1, borderColor: C.border }}>
+          <View style={{ backgroundColor: C.surface, borderRadius: radius.panel, padding: 20, borderWidth: 1, borderColor: C.border }}>
             <Text style={{ color: C.heading, fontWeight: "800", fontSize: 16, marginBottom: 12 }}>Rename chat</Text>
             <TextInput value={newName} onChangeText={setNewName} maxLength={100} autoFocus
               placeholderTextColor={C.placeholder} placeholder="Chat name"
               style={{
                 backgroundColor: C.inputBg, color: C.text, borderColor: C.inputBorder, borderWidth: 1,
-                borderRadius: 12, padding: 12, marginBottom: 14,
+                borderRadius: radius.control, padding: 12, marginBottom: 14,
               }} />
             <View style={{ flexDirection: "row", gap: 10 }}>
               <Button title="Cancel" variant="ghost" onPress={() => setRenaming(null)} style={{ flex: 1 }} />

@@ -6,42 +6,47 @@ import {
 import { useDispatch, useSelector } from "react-redux";
 import { useHeaderHeight } from "@react-navigation/elements";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Send, Mic, Square, X, HelpCircle, Check, Flag } from "lucide-react-native";
+import {
+  ArrowUp, Mic, X, Check, Flag, Info, ThumbsUp, ThumbsDown, Landmark, Mail,
+  Wallet, Building, BookOpen, Briefcase,
+} from "lucide-react-native";
+import type { LucideIcon } from "lucide-react-native";
 import { Audio } from "expo-av";
 import * as FileSystem from "expo-file-system";
+import moment from "moment";
 import { useTheme } from "../../hooks/useTheme";
 import { useElapsed } from "../../hooks/useElapsed";
 import {
-  loadChat, sendMessage, messageKey, isEscalated, type ChatMessage,
+  loadChat, sendMessage, messageKey, isEscalated, patchMessage, type ChatMessage,
 } from "../../redux/slices/chatSlice";
-import { apiTranscribe, type ChatMode } from "../../api/chat";
+import { apiTranscribe } from "../../api/chat";
 import { errorMessage } from "../../api/client";
-import { apiAskAdmin, MAX_QUESTION_CHARS } from "../../api/question";
-import { FilterChip } from "../../components/FilterChip";
+import { apiRateReply } from "../../api/question";
 import { TypingIndicator } from "../../components/TypingIndicator";
-import { AiAvatar } from "../../components/AiAvatar";
+import { BotAvatar } from "../../components/Brand";
 import { ComplaintSheet, type ComplaintResult } from "../../components/ComplaintSheet";
 import { SourceList } from "../../components/SourceList";
 import { MarkdownText } from "../../components/MarkdownText";
 import { ChatListingCards } from "../../components/ChatListingCards";
 import { fetchMyIssues } from "../../redux/slices/issueSlice";
+import { toast } from "../../utils/toast";
+import { radius, type Palette } from "../../theme/palette";
 import type { AppDispatch, RootState } from "../../redux/store";
 
 const MAX_PROMPT_CHARS = 4000;
 const MAX_RECORDING_SECONDS = 30;
 const MIN_RECORDING_SECONDS = 2;
 const MAX_AUDIO_BYTES = 5 * 1024 * 1024;
-const SUGGESTIONS = [
-  "What is the fee structure?",
-  "In which areas does MAJU offer degrees?",
-  "Does MAJU offer any scholarships?",
+
+// Starter questions on an empty chat: the same four as the web's student chat.
+const SUGGESTIONS: { text: string; icon: LucideIcon }[] = [
+  { text: "What is the fee structure for the Bachelor programs?", icon: Wallet },
+  { text: "Is MAJU recognized by H.E.C?", icon: Building },
+  { text: "In which areas MAJU offer degrees?", icon: BookOpen },
+  { text: "Show me jobs that match my profile", icon: Briefcase },
 ];
 
 type RecState = "idle" | "recording" | "transcribing";
-type AskState = { status: "sending" | "sent" | "error"; message?: string };
-
-const ESCALATED_NOTE =
-  "I couldn't answer this — it has been sent to the university admin. You'll be notified when they reply.";
 
 // The user question an assistant reply at `index` answered.
 const precedingQuestion = (messages: ChatMessage[], index: number): string | null => {
@@ -66,9 +71,35 @@ const deleteFile = (uri?: string | null) => {
   if (uri) FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {});
 };
 
+// Info note inside a bot bubble (sent to the admin, thanks for the rating).
+const Note = ({ text, C }: { text: string; C: Palette }) => (
+  <View style={{
+    flexDirection: "row", gap: 6, marginTop: 10, padding: 9, borderRadius: radius.control,
+    backgroundColor: C.infoBg, borderWidth: 1, borderColor: C.infoBorder,
+  }}>
+    <Info color={C.info} size={15} style={{ marginTop: 1 }} />
+    <Text style={{ color: C.info, fontSize: 13, flex: 1, lineHeight: 18 }}>{text}</Text>
+  </View>
+);
+
+// Small icon button under a reply (thumbs up / down).
+const RateButton = ({ icon: Icon, on, onColor, onBg, label, disabled, onPress, C }: {
+  icon: LucideIcon; on: boolean; onColor: string; onBg: string; label: string;
+  disabled: boolean; onPress: () => void; C: Palette;
+}) => (
+  <Pressable onPress={onPress} disabled={disabled} hitSlop={6}
+    accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: on, disabled }}
+    style={({ pressed }) => ({
+      width: 30, height: 28, borderRadius: 8, alignItems: "center", justifyContent: "center",
+      backgroundColor: on ? onBg : pressed ? C.navHover : "transparent",
+    })}>
+    <Icon color={on ? onColor : C.label} size={15} fill={on ? onColor : "transparent"} />
+  </Pressable>
+);
+
 export default function ChatScreen({ route, navigation }: any) {
   const chatId: string = route.params?.id;
-  const { C } = useTheme();
+  const { C, isDark } = useTheme();
   const dispatch = useDispatch<AppDispatch>();
   const headerHeight = useHeaderHeight();
   const insets = useSafeAreaInsets();
@@ -76,21 +107,22 @@ export default function ChatScreen({ route, navigation }: any) {
   // When this chat's reply wait started; other chats can be waiting too.
   const pendingSince = useSelector((s: RootState) => s.chat.pending[chatId]);
   const pending = !!pendingSince;
+  const firstName = useSelector((s: RootState) => s.auth.user?.name?.trim().split(/\s+/)[0]);
 
   const [text, setText] = useState("");
-  const [mode, setMode] = useState<ChatMode>("text");
+  const [focused, setFocused] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [recState, setRecState] = useState<RecState>("idle");
   const [seconds, setSeconds] = useState(0);
   const [transcribeStart, setTranscribeStart] = useState<number | null>(null);
   const transcribeSeconds = useElapsed(transcribeStart);
-  // "Ask an admin" state per assistant message, keyed like the list items.
-  const [asks, setAsks] = useState<Record<string, AskState>>({});
+  // Thumbs being saved, by message index.
+  const [rating, setRating] = useState<Record<number, "up" | "down">>({});
   // "Register a complaint": the message whose sheet is open, and the outcome
-  // per assistant message (same keys as `asks`).
+  // per assistant message.
   const [complaintFor, setComplaintFor] = useState<{ key: string; question: string | null } | null>(null);
   const [complaints, setComplaints] = useState<Record<string, ComplaintResult>>({});
-  const listExtra = useMemo(() => ({ asks, complaints }), [asks, complaints]);
+  const listExtra = useMemo(() => ({ rating, complaints }), [rating, complaints]);
   const recordingRef = useRef<Audio.Recording | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const mountedRef = useRef(true);
@@ -106,7 +138,7 @@ export default function ChatScreen({ route, navigation }: any) {
   useEffect(() => { if (chatId) reload(); /* eslint-disable-next-line */ }, [chatId]);
 
   useEffect(() => {
-    navigation.setOptions({ title: chat?.name || "Chat" });
+    navigation.setOptions({ title: chat?.name || "New chat" });
   }, [navigation, chat?.name]);
 
   const clearTimer = () => {
@@ -213,24 +245,36 @@ export default function ChatScreen({ route, navigation }: any) {
       return Alert.alert(`Message is too long (max ${MAX_PROMPT_CHARS} characters)`);
     }
     setText("");
-    const r = await dispatch(sendMessage({ chatId, prompt, mode, localId: `local-${Date.now()}` }));
+    const r = await dispatch(sendMessage({ chatId, prompt, mode: "text", localId: `local-${Date.now()}` }));
     if (sendMessage.rejected.match(r)) {
       Alert.alert("Message not sent", (r.payload as string) || "Try again");
       if (mountedRef.current) setText((t) => t || prompt);
     }
   };
 
-  const askAdmin = async (key: string, question: string) => {
-    if (asks[key]?.status === "sending" || asks[key]?.status === "sent") return;
-    setAsks((a) => ({ ...a, [key]: { status: "sending" } }));
+  // 👍 / 👎 on a reply. 👎 sends the question to the university admin; their
+  // answer is added to this chat later.
+  const rate = async (index: number, value: "up" | "down") => {
+    if (rating[index]) return;
+    setRating((r) => ({ ...r, [index]: value }));
     try {
-      await apiAskAdmin(question.slice(0, MAX_QUESTION_CHARS), chatId);
-      if (mountedRef.current) setAsks((a) => ({ ...a, [key]: { status: "sent" } }));
+      const { data } = await apiRateReply(chatId, index, value);
+      dispatch(patchMessage({
+        chatId, index,
+        patch: { feedback: data.feedback, ...(data.questionId ? { questionId: String(data.questionId) } : {}) },
+      }));
+      if (data.feedback === "down") toast("Sent to the university admin");
     } catch (e: any) {
-      const message = e?.response?.status === 429
-        ? e.response.data?.message || "You've sent too many questions. Please try again later."
-        : errorMessage(e, "Couldn't send it to the admin. Try again.");
-      if (mountedRef.current) setAsks((a) => ({ ...a, [key]: { status: "error", message } }));
+      toast(e?.response?.status === 429
+        ? "Too many ratings. Please try again later."
+        : errorMessage(e, "Couldn't save your rating"));
+    } finally {
+      if (mountedRef.current) {
+        setRating((r) => {
+          const { [index]: _done, ...rest } = r;
+          return rest;
+        });
+      }
     }
   };
 
@@ -249,7 +293,7 @@ export default function ChatScreen({ route, navigation }: any) {
         {loadError ? (
           <>
             <Text style={{ color: C.text, marginBottom: 12, textAlign: "center" }}>{loadError}</Text>
-            <Pressable onPress={reload}><Text style={{ color: C.link, fontWeight: "600" }}>Retry</Text></Pressable>
+            <Pressable onPress={reload}><Text style={{ color: C.link, fontWeight: "700" }}>Retry</Text></Pressable>
           </>
         ) : (
           <ActivityIndicator color={C.primary} />
@@ -260,6 +304,148 @@ export default function ChatScreen({ route, navigation }: any) {
 
   const busy = recState !== "idle";
   const canSend = !!text.trim() && !pending && !busy;
+  const bubbleShadow = isDark ? {} : {
+    shadowColor: C.shadow, shadowOpacity: 0.08, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 1,
+  };
+
+  const renderMessage = ({ item, index }: { item: ChatMessage; index: number }) => {
+    const mine = item.role === "user";
+    const key = messageKey(item, index);
+    const fromAdmin = !mine && !!item.fromAdmin;
+    const escalated = isEscalated(item);
+    const question = !mine && !fromAdmin ? precedingQuestion(chat.messages, index) : null;
+    const isListingReply = !mine && !!item.listings?.length;
+    const feedback = rating[index] || item.feedback;
+    const disliked = item.feedback === "down";
+    const showRating = !mine && !fromAdmin && !escalated && !item.sending;
+    const complaint = complaints[key];
+    const showComplaint = !!question && !isListingReply;
+    const promptComplaint = showComplaint && item.suggestComplaint === true && !complaint;
+    const time = item.timestamp ? moment(item.timestamp).format("h:mm A") : null;
+
+    return (
+      <View style={{
+        flexDirection: "row", alignItems: "flex-end", gap: 8, marginHorizontal: 14, marginVertical: 7,
+        justifyContent: mine ? "flex-end" : "flex-start",
+      }}>
+        {mine ? null : fromAdmin ? (
+          <View style={{
+            width: 30, height: 30, borderRadius: 15, marginBottom: 24, alignItems: "center", justifyContent: "center",
+            backgroundColor: C.infoBg, borderWidth: 1, borderColor: C.infoBorder,
+          }}>
+            <Landmark color={C.info} size={15} />
+          </View>
+        ) : (
+          <View style={{ marginBottom: 24 }}><BotAvatar size={30} /></View>
+        )}
+
+        <View style={{ maxWidth: "84%", flexShrink: 1, alignItems: mine ? "flex-end" : "flex-start", ...(isListingReply ? { width: "84%" as const } : {}) }}>
+          <View style={{
+            paddingHorizontal: 14, paddingVertical: 10, borderRadius: 18,
+            ...(mine
+              ? { backgroundColor: C.primary, borderBottomRightRadius: 6 }
+              : { backgroundColor: C.surface, borderBottomLeftRadius: 6, borderWidth: 1, borderColor: fromAdmin ? C.infoBorder : C.border }),
+            ...(isListingReply ? { alignSelf: "stretch" as const } : {}),
+            opacity: item.sending ? 0.7 : 1,
+            ...bubbleShadow,
+          }}>
+            {fromAdmin ? (
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 5, marginBottom: 6 }}>
+                <Landmark color={C.info} size={13} />
+                <Text style={{ color: C.info, fontSize: 12, fontWeight: "800" }}>
+                  {item.fromAdmin === "update" ? "Updated answer from the university" : "Answer from the university"}
+                </Text>
+              </View>
+            ) : null}
+            {item.type === "voice" || item.type === "email" ? (
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginBottom: 4 }}>
+                {item.type === "voice"
+                  ? <Mic color={mine ? C.onPrimary : C.muted} size={12} />
+                  : <Mail color={mine ? C.onPrimary : C.muted} size={12} />}
+                <Text style={{ color: mine ? C.onPrimary : C.muted, fontSize: 11, opacity: 0.85 }}>
+                  {item.type === "voice" ? "Voice message" : "Email draft"}
+                </Text>
+              </View>
+            ) : null}
+            {mine ? (
+              <Text selectable style={{ color: C.onPrimary, fontSize: 15, lineHeight: 22 }}>{item.content}</Text>
+            ) : (
+              <MarkdownText content={botText(item)} />
+            )}
+            {isListingReply ? <ChatListingCards listings={item.listings} navigation={navigation} /> : null}
+            {!mine && item.answered !== false ? <SourceList sources={item.sources} /> : null}
+            {escalated ? (
+              <Note C={C} text="I couldn't answer this, so it has gone to the university admin. Their answer will appear here in this chat." />
+            ) : disliked ? (
+              <Note C={C} text="Thanks. Your question has gone to the university admin; their answer will appear here in this chat." />
+            ) : null}
+            {promptComplaint ? (
+              <View style={{
+                marginTop: 10, padding: 10, borderRadius: radius.control, gap: 8,
+                backgroundColor: C.surfaceMuted, borderWidth: 1, borderColor: C.border,
+              }}>
+                <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
+                  <Flag color={C.navActiveText} size={14} />
+                  <Text style={{ color: C.text, fontSize: 13, flex: 1 }}>Is this a complaint? Register it with the department.</Text>
+                </View>
+                <Pressable onPress={() => setComplaintFor({ key, question })}
+                  accessibilityRole="button" accessibilityLabel="Register a complaint"
+                  style={({ pressed }) => ({
+                    alignSelf: "flex-start", paddingHorizontal: 12, paddingVertical: 7, borderRadius: radius.control,
+                    backgroundColor: pressed ? C.primaryHover : C.primary,
+                  })}>
+                  <Text style={{ color: C.onPrimary, fontSize: 13, fontWeight: "700" }}>Register a complaint</Text>
+                </Pressable>
+              </View>
+            ) : null}
+          </View>
+
+          {/* Who / when, and actions on replies */}
+          <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 2, marginTop: 3, paddingHorizontal: 2 }}>
+            <Text style={{ color: C.muted, fontSize: 11, marginRight: 4 }}>
+              {mine ? "You" : fromAdmin ? "University admin" : "UniAssist"}{time ? ` · ${time}` : ""}
+            </Text>
+            {showRating ? (
+              <>
+                <RateButton icon={ThumbsUp} label="Helpful" on={feedback === "up"} onColor={C.navActiveText} onBg={C.navActiveBg}
+                  disabled={!!rating[index] || disliked || feedback === "up"} onPress={() => rate(index, "up")} C={C} />
+                <RateButton icon={ThumbsDown} label="Not helpful: send to the university admin" on={feedback === "down"}
+                  onColor={C.info} onBg={C.infoBg}
+                  disabled={!!rating[index] || disliked} onPress={() => rate(index, "down")} C={C} />
+              </>
+            ) : null}
+            {showComplaint && !promptComplaint ? (
+              complaint?.status === "filed" ? (
+                <Pressable onPress={openMyIssues} hitSlop={6} accessibilityRole="button"
+                  style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6 }}>
+                  <Check color={C.success} size={13} />
+                  <Text style={{ color: C.success, fontSize: 11.5, fontWeight: "700" }}>Complaint registered</Text>
+                </Pressable>
+              ) : complaint ? (
+                <Pressable hitSlop={6} accessibilityRole="button"
+                  onPress={() => complaint.issueId ? navigation.navigate("IssueDetail", { id: complaint.issueId }) : openMyIssues()}
+                  style={{ paddingHorizontal: 6, flexShrink: 1 }}>
+                  <Text style={{ color: C.warning, fontSize: 11.5 }}>
+                    {complaint.message} <Text style={{ color: C.link, fontWeight: "700" }}>View issue</Text>
+                  </Text>
+                </Pressable>
+              ) : (
+                <Pressable onPress={() => setComplaintFor({ key, question })} hitSlop={6}
+                  accessibilityRole="button" accessibilityLabel="Register a complaint"
+                  style={({ pressed }) => ({
+                    flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6, height: 28, borderRadius: 8,
+                    backgroundColor: pressed ? C.navHover : "transparent",
+                  })}>
+                  <Flag color={C.label} size={13} />
+                  <Text style={{ color: C.label, fontSize: 11.5, fontWeight: "600" }}>Register a complaint</Text>
+                </Pressable>
+              )
+            ) : null}
+          </View>
+        </View>
+      </View>
+    );
+  };
 
   return (
     <KeyboardAvoidingView
@@ -272,224 +458,103 @@ export default function ChatScreen({ route, navigation }: any) {
         data={chat.messages}
         keyExtractor={messageKey}
         extraData={listExtra}
-        onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: true })}
-        renderItem={({ item, index }) => {
-          const mine = item.role === "user";
-          const key = messageKey(item, index);
-          const question = !mine && item.role === "assistant" ? precedingQuestion(chat.messages, index) : null;
-          const escalated = isEscalated(item);
-          const ask = asks[key] || (escalated ? { status: "sent" as const } : undefined);
-          const complaint = complaints[key];
-          const hasCards = !mine && !!item.listings?.length;
-          return (
-            <View>
-              <View style={{
-                flexDirection: "row", alignItems: "flex-start", gap: 8,
-                justifyContent: mine ? "flex-end" : "flex-start", marginVertical: 4, marginHorizontal: 12,
-              }}>
-              {mine ? null : <AiAvatar />}
-              <View
-                style={{
-                  backgroundColor: mine ? C.primary : C.aiBubble,
-                  paddingHorizontal: 13, paddingVertical: 10, borderRadius: 16,
-                  ...(mine ? { borderBottomRightRadius: 4 } : { borderTopLeftRadius: 4 }),
-                  maxWidth: "85%", flexShrink: 1,
-                  ...(hasCards ? { width: "85%" as const } : {}),
-                  opacity: item.sending ? 0.7 : 1,
-                }}
-              >
-                {item.type === "voice" || item.type === "email" ? (
-                  <Text style={{ color: mine ? C.onPrimary : C.muted, fontSize: 10, marginBottom: 2 }}>
-                    {item.type === "voice" ? "Voice" : "Email draft"}
-                  </Text>
-                ) : null}
-                {mine ? (
-                  <Text selectable style={{ color: C.onPrimary, fontSize: 15, lineHeight: 22 }}>{item.content}</Text>
-                ) : (
-                  <MarkdownText content={botText(item)} />
-                )}
-                {hasCards ? <ChatListingCards listings={item.listings} navigation={navigation} /> : null}
-                {!mine && item.answered !== false ? <SourceList sources={item.sources} /> : null}
-                {escalated ? (
-                  <Text style={{
-                    color: C.muted, fontSize: 12, fontStyle: "italic", marginTop: 8, paddingTop: 8,
-                    borderTopWidth: 1, borderTopColor: C.borderStrong,
-                  }}>
-                    {ESCALATED_NOTE}
-                  </Text>
-                ) : null}
-              </View>
-              </View>
-              {question ? (
-                <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6, marginHorizontal: 16, marginBottom: 4 }}>
-                  {ask?.status === "sent" ? (
-                    <>
-                      <Check color={C.success} size={12} />
-                      <Text style={{ color: C.success, fontSize: 11, fontWeight: "600" }}>Sent to admin</Text>
-                      <Pressable onPress={() => navigation.navigate("MyQuestions")} hitSlop={6}>
-                        <Text style={{ color: C.link, fontSize: 11 }}>· My questions</Text>
-                      </Pressable>
-                    </>
-                  ) : (
-                    <>
-                      <Pressable onPress={() => askAdmin(key, question)} disabled={ask?.status === "sending"} hitSlop={6}
-                        accessibilityRole="button" accessibilityLabel="Ask an admin"
-                        style={{ flexDirection: "row", alignItems: "center", gap: 4, opacity: ask?.status === "sending" ? 0.6 : 1 }}>
-                        {ask?.status === "sending"
-                          ? <ActivityIndicator size="small" color={C.muted} />
-                          : <HelpCircle color={C.muted} size={12} />}
-                        <Text style={{ color: C.muted, fontSize: 11, fontWeight: "600" }}>
-                          {ask?.status === "sending" ? "Sending…" : ask?.status === "error" ? "Retry: ask an admin" : "Ask an admin"}
-                        </Text>
-                      </Pressable>
-                      {ask?.status === "error" ? (
-                        <Text style={{ color: C.danger, fontSize: 11, flexShrink: 1 }}>{ask.message}</Text>
-                      ) : null}
-                    </>
-                  )}
-                  {!complaint && !item.suggestComplaint ? (
-                    <>
-                      <Text style={{ color: C.border, fontSize: 11 }}>|</Text>
-                      <Pressable onPress={() => setComplaintFor({ key, question })} hitSlop={6}
-                        accessibilityRole="button" accessibilityLabel="Register a complaint"
-                        style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                        <Flag color={C.muted} size={12} />
-                        <Text style={{ color: C.muted, fontSize: 11, fontWeight: "600" }}>Register a complaint</Text>
-                      </Pressable>
-                    </>
-                  ) : null}
-                </View>
-              ) : null}
-              {question && complaint ? (
-                <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6, marginHorizontal: 16, marginBottom: 4 }}>
-                  {complaint.status === "filed" ? (
-                    <>
-                      <Check color={C.success} size={12} />
-                      <Text style={{ color: C.success, fontSize: 11, fontWeight: "600", flexShrink: 1 }}>
-                        Complaint registered with {complaint.dept}
-                      </Text>
-                      <Pressable onPress={openMyIssues} hitSlop={6}>
-                        <Text style={{ color: C.link, fontSize: 11 }}>· Track it in My Issues</Text>
-                      </Pressable>
-                    </>
-                  ) : (
-                    <>
-                      <Text style={{ color: C.warning, fontSize: 11, flexShrink: 1 }}>{complaint.message}</Text>
-                      <Pressable hitSlop={6}
-                        onPress={() => complaint.issueId
-                          ? navigation.navigate("IssueDetail", { id: complaint.issueId })
-                          : openMyIssues()}>
-                        <Text style={{ color: C.link, fontSize: 11 }}>· View issue</Text>
-                      </Pressable>
-                    </>
-                  )}
-                </View>
-              ) : null}
-              {question && !complaint && item.suggestComplaint ? (
-                <Pressable onPress={() => setComplaintFor({ key, question })}
-                  accessibilityRole="button" accessibilityLabel="Register a complaint"
-                  style={({ pressed }) => ({
-                    flexDirection: "row", alignItems: "center", gap: 8, alignSelf: "flex-start",
-                    marginHorizontal: 12, marginBottom: 6, paddingHorizontal: 10, paddingVertical: 7,
-                    borderRadius: 12, borderWidth: 1, borderColor: C.borderStrong, backgroundColor: C.surface,
-                    opacity: pressed ? 0.8 : 1, maxWidth: "85%",
-                  })}>
-                  <Flag color={C.link} size={14} />
-                  <Text style={{ color: C.text, fontSize: 12, flexShrink: 1 }}>
-                    Is this a complaint? <Text style={{ color: C.link, fontWeight: "700" }}>Register it with the department</Text>
-                  </Text>
-                </Pressable>
-              ) : null}
-            </View>
-          );
-        }}
+        onContentSizeChange={() => { if (chat.messages.length) listRef.current?.scrollToEnd({ animated: true }); }}
+        renderItem={renderMessage}
         ListEmptyComponent={
-          <View style={{ padding: 20, alignItems: "center" }}>
-            <Text style={{ color: C.muted, textAlign: "center", marginBottom: 12 }}>
-              Ask anything about MAJU.
+          <View style={{ paddingHorizontal: 18, paddingTop: 28, alignItems: "center" }}>
+            <BotAvatar size={56} />
+            <Text style={{ color: C.heading, fontSize: 22, fontWeight: "800", marginTop: 14, textAlign: "center" }}>
+              {firstName ? `Hi ${firstName}, how can I help?` : "How can I help?"}
             </Text>
-            {SUGGESTIONS.map((s) => (
-              <Pressable key={s} onPress={() => onSend(s)} disabled={pending}
-                style={{
-                  borderColor: C.border, borderWidth: 1, borderRadius: 12, paddingVertical: 8,
-                  paddingHorizontal: 12, marginBottom: 8, backgroundColor: C.surface,
-                }}>
-                <Text style={{ color: C.text, fontSize: 13 }}>{s}</Text>
-              </Pressable>
-            ))}
+            <Text style={{ color: C.muted, fontSize: 14, textAlign: "center", marginTop: 6, lineHeight: 20, maxWidth: 330 }}>
+              Ask about admissions, fees, exams and campus life, or find jobs and scholarships that fit you. You can also use your voice.
+            </Text>
+            <View style={{ alignSelf: "stretch", gap: 10, marginTop: 22 }}>
+              {SUGGESTIONS.map(({ text: s, icon: Icon }) => (
+                <Pressable key={s} onPress={() => onSend(s)} disabled={pending}
+                  accessibilityRole="button" accessibilityLabel={s}
+                  style={({ pressed }) => ({
+                    flexDirection: "row", alignItems: "center", gap: 12, padding: 12,
+                    borderRadius: radius.card, borderWidth: 1, borderColor: C.border,
+                    backgroundColor: pressed ? C.navHover : C.surface,
+                  })}>
+                  <View style={{
+                    width: 34, height: 34, borderRadius: 10, backgroundColor: C.iconBox,
+                    alignItems: "center", justifyContent: "center",
+                  }}>
+                    <Icon color={C.navActiveText} size={17} />
+                  </View>
+                  <Text style={{ color: C.text, fontSize: 14, fontWeight: "600", flex: 1 }}>{s}</Text>
+                </Pressable>
+              ))}
+            </View>
           </View>
         }
         ListFooterComponent={pendingSince ? <TypingIndicator startedAt={pendingSince} /> : null}
-        contentContainerStyle={{ paddingVertical: 14 }}
+        contentContainerStyle={{ paddingVertical: 10 }}
       />
 
-      <View style={{
-        backgroundColor: C.surface, borderTopColor: C.border, borderTopWidth: 1,
-        paddingHorizontal: 10, paddingTop: 10, paddingBottom: 10 + insets.bottom,
-      }}>
-        <View style={{ flexDirection: "row", marginBottom: 6 }}>
-          <FilterChip label="Ask" active={mode === "text"} onPress={() => setMode("text")} />
-          <FilterChip label="Draft email" active={mode === "email"} onPress={() => setMode("email")} />
-        </View>
+      {/* Composer: one rounded field with the mic and send buttons inside. */}
+      <View style={{ paddingHorizontal: 12, paddingTop: 6, paddingBottom: 8 + insets.bottom, backgroundColor: C.bg }}>
         {recState === "recording" ? (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <Pressable onPress={() => stopRec(false)} accessibilityLabel="Cancel recording"
-              style={{ width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: C.surfaceMuted }}>
-              <X color={C.text} size={18} />
-            </Pressable>
-            <Text style={{ flex: 1, color: C.danger, fontWeight: "600" }}>
-              Recording… {seconds}s / {MAX_RECORDING_SECONDS}s
+          <View style={{
+            flexDirection: "row", alignItems: "center", gap: 10, padding: 6, paddingLeft: 14,
+            borderRadius: 28, borderWidth: 1, borderColor: C.dangerBorder, backgroundColor: C.surface,
+          }}>
+            <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: C.danger }} />
+            <Text style={{ color: C.heading, fontWeight: "800", fontVariant: ["tabular-nums"] }}>
+              0:{String(seconds).padStart(2, "0")}
             </Text>
-            <Pressable onPress={() => stopRec(true)} accessibilityLabel="Stop and transcribe"
-              style={{ width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: C.primary }}>
-              <Square color={C.onPrimary} size={16} />
+            <Text style={{ color: C.muted, fontSize: 12.5, flex: 1 }} numberOfLines={1}>Recording… (up to 30 s)</Text>
+            <Pressable onPress={() => stopRec(false)} accessibilityRole="button" accessibilityLabel="Cancel recording"
+              style={{ width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" }}>
+              <X color={C.label} size={19} />
+            </Pressable>
+            <Pressable onPress={() => stopRec(true)} accessibilityRole="button" accessibilityLabel="Stop and transcribe"
+              style={{ height: 40, paddingHorizontal: 16, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: C.primary }}>
+              <Text style={{ color: C.onPrimary, fontWeight: "800", fontSize: 13 }}>Done</Text>
             </Pressable>
           </View>
         ) : (
-          <>
-            {recState === "transcribing" ? (
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 6 }}
-                accessibilityLiveRegion="polite">
-                <ActivityIndicator size="small" color={C.muted} />
-                <Text style={{ color: C.muted, fontSize: 12 }}>
-                  Transcribing your voice…{transcribeStart ? ` ${transcribeSeconds} s` : ""}
-                </Text>
-              </View>
-            ) : null}
-            <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-end" }}>
-              <Pressable onPress={startRec} disabled={busy || pending} accessibilityLabel="Record voice message"
-                style={{
-                  width: 44, height: 44, borderRadius: 22, backgroundColor: C.surfaceMuted,
-                  alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: C.border,
-                  opacity: busy || pending ? 0.5 : 1,
-                }}>
-                {recState === "transcribing" ? <ActivityIndicator size="small" color={C.text} /> : <Mic color={C.text} size={18} />}
-              </Pressable>
-              <TextInput
-                value={text} onChangeText={setText} multiline maxLength={MAX_PROMPT_CHARS}
-                editable={recState !== "transcribing"}
-                placeholder={
-                  recState === "transcribing" ? "Transcribing…"
-                    : mode === "email" ? "Describe the email you need…" : "Type a message…"
-                }
-                placeholderTextColor={C.placeholder}
-                style={{
-                  flex: 1, backgroundColor: C.inputBg, color: C.text, maxHeight: 120,
-                  borderColor: C.inputBorder, borderWidth: 1, borderRadius: 22, paddingHorizontal: 14, paddingVertical: 10,
-                }}
-              />
-              <Pressable onPress={() => onSend()} disabled={!canSend}
-                accessibilityRole="button" accessibilityLabel="Send message"
-                accessibilityState={{ disabled: !canSend }}
-                style={{
-                  width: 44, height: 44, borderRadius: 22, backgroundColor: C.primary,
-                  alignItems: "center", justifyContent: "center", opacity: canSend ? 1 : 0.5,
-                }}>
-                <Send color={C.onPrimary} size={18} />
-              </Pressable>
-            </View>
-          </>
+          <View style={{
+            flexDirection: "row", alignItems: "flex-end", gap: 4, padding: 5, paddingLeft: 16,
+            borderRadius: 26, borderWidth: 1, borderColor: focused ? C.primary : C.border, backgroundColor: C.surface,
+            ...(isDark ? {} : { shadowColor: C.shadow, shadowOpacity: 0.1, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 3 }),
+          }}>
+            <TextInput
+              value={text} onChangeText={setText} multiline maxLength={MAX_PROMPT_CHARS}
+              editable={recState !== "transcribing"}
+              onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+              accessibilityLabel="Message"
+              placeholder={recState === "transcribing" ? "Transcribing…" : "Ask anything, or use the mic…"}
+              placeholderTextColor={C.placeholder}
+              style={{ flex: 1, color: C.text, fontSize: 15, maxHeight: 120, paddingTop: 10, paddingBottom: 10 }}
+            />
+            <Pressable onPress={startRec} disabled={busy || pending}
+              accessibilityRole="button" accessibilityLabel="Record a voice message"
+              style={({ pressed }) => ({
+                width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center",
+                backgroundColor: pressed ? C.navHover : "transparent", opacity: busy || pending ? 0.5 : 1,
+              })}>
+              {recState === "transcribing" ? <ActivityIndicator size="small" color={C.label} /> : <Mic color={C.label} size={20} />}
+            </Pressable>
+            <Pressable onPress={() => onSend()} disabled={!canSend}
+              accessibilityRole="button" accessibilityLabel="Send message"
+              accessibilityState={{ disabled: !canSend }}
+              style={({ pressed }) => ({
+                width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center",
+                backgroundColor: canSend ? (pressed ? C.primaryHover : C.primary) : C.disabledBg,
+              })}>
+              {pending ? <ActivityIndicator size="small" color={C.disabledText} />
+                : <ArrowUp color={canSend ? C.onPrimary : C.disabledText} size={20} strokeWidth={2.4} />}
+            </Pressable>
+          </View>
         )}
+        <Text style={{ color: C.muted, fontSize: 11, textAlign: "center", marginTop: 6 }} accessibilityLiveRegion="polite">
+          {recState === "transcribing"
+            ? `Transcribing your voice…${transcribeStart ? ` ${transcribeSeconds} s` : ""}`
+            : "UniAssist can make mistakes. Check important details with the university."}
+        </Text>
       </View>
       <ComplaintSheet visible={!!complaintFor} chatId={chatId} question={complaintFor?.question ?? null}
         onClose={() => setComplaintFor(null)} onDone={onComplaintDone} />

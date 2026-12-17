@@ -1,5 +1,7 @@
 import React, { useState } from "react";
-import { Text, Alert, ScrollView } from "react-native";
+import { Alert } from "react-native";
+import { Mail, Lock, KeyRound } from "lucide-react-native";
+import { AuthLayout } from "../../components/AuthLayout";
 import { Button } from "../../components/Button";
 import { Input } from "../../components/Input";
 import { useTheme } from "../../hooks/useTheme";
@@ -66,35 +68,36 @@ export default function ForgotPasswordScreen({ navigation, route }: any) {
   };
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: C.bg }}
-      contentContainerStyle={{ padding: 24, paddingTop: 80 }} keyboardShouldPersistTaps="handled">
-      <Text style={{ color: C.text, fontSize: 22, fontWeight: "800", marginBottom: 6 }}>Reset password</Text>
+    <AuthLayout
+      headline="Locked out? It happens."
+      title="Reset password"
+      subtitle={step === "request"
+        ? "Enter your MAJU student email and we'll send a reset code."
+        : `Enter the code sent to ${normalized} and choose a new password.`}
+      onBack={() => navigation.navigate("Login")}
+    >
       {step === "request" ? (
         <>
-          <Text style={{ color: C.muted, marginBottom: 20 }}>
-            Enter your MAJU student email and we will send a reset code.
-          </Text>
-          <Input label="Email" value={email} onChangeText={setEmail} autoCapitalize="none"
+          <Input label="University email" icon={Mail} value={email} onChangeText={setEmail} autoCapitalize="none"
             autoCorrect={false} keyboardType="email-address" placeholder="sp23bscs0178@maju.edu.pk" />
           <Button title="Send code" onPress={requestOtp} loading={loading} loadingTitle="Sending…" />
         </>
       ) : (
         <>
-          <Text style={{ color: C.muted, marginBottom: 20 }}>Enter the code sent to {normalized}.</Text>
-          <Input label="Reset code" value={otp} onChangeText={(v) => setOtp(v.replace(/\D/g, ""))}
-            keyboardType="number-pad" maxLength={6} />
-          <Input label="New password (min 6)" value={password} onChangeText={setPassword} secureTextEntry />
-          <Input label="Confirm new password" value={confirm} onChangeText={setConfirm} secureTextEntry />
+          <Input label="Reset code" icon={KeyRound} value={otp} onChangeText={(v) => setOtp(v.replace(/\D/g, ""))}
+            keyboardType="number-pad" maxLength={6} placeholder="6-digit code" />
+          <Input label="New password" icon={Lock} value={password} onChangeText={setPassword} secureTextEntry
+            placeholder="At least 6 characters" />
+          <Input label="Confirm new password" icon={Lock} value={confirm} onChangeText={setConfirm} secureTextEntry
+            placeholder="Type it again" />
           <Button title="Reset password" onPress={reset} loading={loading} />
           <Button
             title={cooldown > 0 ? `Resend code in ${cooldown}s` : "Resend code"}
             onPress={requestOtp} disabled={cooldown > 0 || loading}
-            variant="ghost" style={{ marginTop: 12 }}
+            variant="ghost" style={{ marginTop: 10 }}
           />
         </>
       )}
-      <Button title="Back to sign in" onPress={() => navigation.navigate("Login")}
-        variant="ghost" style={{ marginTop: 12 }} />
-    </ScrollView>
+    </AuthLayout>
   );
 }

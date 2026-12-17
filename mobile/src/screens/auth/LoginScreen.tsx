@@ -1,9 +1,8 @@
 import React, { useEffect, useState } from "react";
-import {
-  View, Text, KeyboardAvoidingView, Platform, Alert, ScrollView, Pressable,
-} from "react-native";
+import { Text, Alert, Pressable } from "react-native";
 import { useDispatch, useSelector } from "react-redux";
-import { GraduationCap } from "lucide-react-native";
+import { Mail, Lock, ArrowRight } from "lucide-react-native";
+import { AuthLayout, AuthSwitch } from "../../components/AuthLayout";
 import { Button } from "../../components/Button";
 import { Input } from "../../components/Input";
 import { useTheme } from "../../hooks/useTheme";
@@ -53,43 +52,24 @@ export default function LoginScreen({ navigation }: any) {
   };
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-      style={{ flex: 1, backgroundColor: C.bg }}
+    <AuthLayout
+      headline="Your university questions, answered in seconds."
+      title="Welcome back"
+      subtitle="Sign in with your MAJU email to continue."
+      footer={<AuthSwitch text="New to UniAssist?" action="Create a student account" onPress={() => navigation.navigate("Register")} />}
     >
-      <ScrollView contentContainerStyle={{ padding: 24, paddingTop: 80 }} keyboardShouldPersistTaps="handled">
-        <View style={{ alignItems: "center", marginBottom: 24 }}>
-          <View style={{
-            width: 64, height: 64, borderRadius: 14,
-            backgroundColor: C.primary, alignItems: "center", justifyContent: "center",
-          }}>
-            <GraduationCap color={C.onPrimary} size={32} />
-          </View>
-          <Text style={{ color: C.heading, fontSize: 22, fontWeight: "800", marginTop: 12 }}>
-            UniAssist
-          </Text>
-          <Text style={{ color: C.muted, fontSize: 13, marginTop: 4 }}>
-            MAJU University Assistant — for students
-          </Text>
-        </View>
-
-        <Input label="Email" value={email} onChangeText={setEmail} autoCapitalize="none"
-          autoCorrect={false} keyboardType="email-address" autoComplete="email"
-          placeholder="sp23bscs0178@maju.edu.pk" />
-        <Input label="Password" value={password} onChangeText={setPassword} secureTextEntry
-          autoComplete="password" placeholder="Your password" onSubmitEditing={onSubmit} />
-
-        <Button title="Sign in" onPress={onSubmit} loading={loading} loadingTitle="Signing in…" style={{ marginTop: 4 }} />
-
-        <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 16 }}>
-          <Pressable onPress={() => navigation.navigate("ForgotPassword", { email: email.trim() })}>
-            <Text style={{ color: C.link, fontSize: 13 }}>Forgot password?</Text>
+      <Input label="University email" icon={Mail} value={email} onChangeText={setEmail} autoCapitalize="none"
+        autoCorrect={false} keyboardType="email-address" autoComplete="email"
+        placeholder="sp23bscs0178@maju.edu.pk" />
+      <Input label="Password" icon={Lock} value={password} onChangeText={setPassword} secureTextEntry
+        autoComplete="password" placeholder="Your password" onSubmitEditing={onSubmit}
+        aside={
+          <Pressable onPress={() => navigation.navigate("ForgotPassword", { email: email.trim() })} hitSlop={8} accessibilityRole="link">
+            <Text style={{ color: C.link, fontSize: 12.5, fontWeight: "700" }}>Forgot password?</Text>
           </Pressable>
-          <Pressable onPress={() => navigation.navigate("Register")}>
-            <Text style={{ color: C.link, fontSize: 13 }}>Create account →</Text>
-          </Pressable>
-        </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+        } />
+      <Button title="Sign in" onPress={onSubmit} loading={loading} loadingTitle="Signing in…" style={{ marginTop: 4 }}
+        iconRight={<ArrowRight color={C.onPrimary} size={17} />} />
+    </AuthLayout>
   );
 }

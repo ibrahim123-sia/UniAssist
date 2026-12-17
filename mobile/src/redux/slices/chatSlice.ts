@@ -32,6 +32,11 @@ export interface ChatMessage {
   // Assistant replies to "show me jobs/scholarships/events": the listings
   // shown as cards under the reply (a snapshot; also in the chat history).
   listings?: ChatListing[];
+  // Assistant replies: the student's thumbs up / down.
+  feedback?: "up" | "down" | null;
+  // The university admin's answer to an escalated or disliked question,
+  // added to the chat by the server ("update" when it replaced an earlier one).
+  fromAdmin?: "answer" | "update" | null;
 }
 
 // One listing card under a chatbot reply (server: listingChat.js).
@@ -159,7 +164,13 @@ const slice = createSlice({
     // once; each chat sends one message at a time.
     pending: {} as Record<string, number>,
   },
-  reducers: {},
+  reducers: {
+    // Merge fields into one message (e.g. the reply's feedback).
+    patchMessage(s, a: { payload: { chatId: string; index: number; patch: Partial<ChatMessage> } }) {
+      const m = s.chats.find((c) => c._id === a.payload.chatId)?.messages[a.payload.index];
+      if (m) Object.assign(m, a.payload.patch);
+    },
+  },
   extraReducers: (b) => {
     b.addCase(fetchChats.pending, (s) => { s.loading = true; })
      .addCase(fetchChats.fulfilled, (s, a) => {
@@ -238,4 +249,5 @@ const slice = createSlice({
   },
 });
 
+export const { patchMessage } = slice.actions;
 export default slice.reducer;
