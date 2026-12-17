@@ -3,7 +3,6 @@ import { protect } from "../middlewares/auth.js";
 import { requireRole } from "../middlewares/requireRole.js";
 import {
   listUsers,
-  updateUser,
   blockUser,
   createStaffUser,
   updateStaffUser,
@@ -30,7 +29,6 @@ import { kbProxy } from "../controllers/adminKbController.js";
 import { listingScrapeLimiter, emailTestLimiter } from "../middlewares/rateLimit.js";
 import { listingPosterUpload, handleUploadError, documentUpload, handleDocumentUploadError } from "../middlewares/upload.js";
 import {
-  scrapeListing,
   createListing,
   listAdminListings,
   updateListing,
@@ -98,7 +96,6 @@ router.get("/issues/analytics", getIssueAnalytics);
 router.get("/issues/:id", getAdminIssue);
 router.get("/users", listUsers);
 router.get("/users/:id/activity", getUserActivity);
-router.patch("/users/:id", updateUser);
 router.patch("/users/:id/block", blockUser);
 router.get("/staff/performance", getStaffPerformance);
 router.post("/staff", createStaffUser);
@@ -111,7 +108,6 @@ router.get("/logs/chats", listChatLogs);
 router.get("/logs/chats/:id", getChatLog);
 
 // Jobs, scholarships + events (scraped from a link or entered by hand)
-router.post("/listings/scrape", listingScrapeLimiter, scrapeListing);
 // Same, as a background job with progress stages (the admin UI polls it).
 router.post("/listings/scrape-jobs", listingScrapeLimiter, startScrapeJob);
 router.get("/listings/scrape-jobs/:jobId", getScrapeJob);

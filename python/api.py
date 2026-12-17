@@ -17,8 +17,7 @@ INTERNAL ENDPOINTS (require X-Internal-Secret, sent only by the Node server):
   POST /transcribe        — local Whisper speech-to-text
   POST /moderation/check  — profanity check
   POST /language/detect   — language classifier
-  POST /listings/extract  — scrape a job/scholarship/event page into draft fields
-  POST /listings/extract-jobs        — same, as a background job (202 {jobId})
+  POST /listings/extract-jobs        — scrape a job/scholarship/event page into draft fields, as a background job (202 {jobId})
   GET  /listings/extract-jobs/{id}   — that job's stage / result / error
   POST /kb/qa             — add an admin's answer to the KB as one Q&A chunk
   DELETE /kb/qa/{id}      — remove one such qa_ chunk ({deleted: bool})
@@ -840,24 +839,6 @@ class ListingExtractBody(BaseModel):
     kind: str
 
 
-@app.post("/listings/extract", dependencies=[Depends(require_internal_secret)])
-def listings_extract(body: ListingExtractBody):
-    """Fetch an admin-supplied job/scholarship/event URL and return draft fields.
-
-    Node creates a *draft* Listing from the result; the admin reviews it
-    before publishing, so a heuristic-only extraction is acceptable.
-    400 = unsafe/invalid URL or non-HTML page, 502 = page unreachable.
-    """
-    if body.kind not in listing_extract.LISTING_KINDS:
-        raise HTTPException(status_code=400, detail=listing_extract.KIND_ERROR)
-    try:
-        return listing_extract.extract_listing(body.url, body.kind)
-    except url_safety.UnsafeURLError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
-    except url_safety.FetchError as exc:
-        raise HTTPException(status_code=502, detail=str(exc))
-
-
 class ListingExtractJobBody(ListingExtractBody):
     # The listing's text, pasted by the admin when the site blocks scraping.
     text: Optional[str] = Field(None, max_length=listing_extract.PASTED_TEXT_MAX + 1000)
@@ -865,7 +846,7 @@ class ListingExtractJobBody(ListingExtractBody):
 
 @app.post("/listings/extract-jobs", status_code=202, dependencies=[Depends(require_internal_secret)])
 def listings_extract_job(body: ListingExtractJobBody):
-    """Start the same extraction as /listings/extract in the background.
+    """Extract draft listing fields from a page in the background.
 
     Validates kind + URL now (400, same messages as the sync endpoint) and
     answers 202 {"jobId"}; poll GET /listings/extract-jobs/{jobId}.

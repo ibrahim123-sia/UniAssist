@@ -88,58 +88,6 @@ async function fileQuestion({ user, text, normalized, chat, source, botAnswer })
   });
 }
 
-export const askAdmin = async (req, res) => {
-  try {
-    const { question, chatId } = req.body ?? {};
-    if (typeof question !== "string" || !question.trim()) {
-      return res.status(400).json({ success: false, message: "Question is required" });
-    }
-    const text = question.trim();
-    if (text.length > MAX_QUESTION_CHARS) {
-      return res.status(400).json({
-        success: false,
-        message: `Question is too long (max ${MAX_QUESTION_CHARS} characters)`,
-      });
-    }
-    const normalized = normalizeQuestion(text);
-    if (!normalized) {
-      return res.status(400).json({ success: false, message: "Question is required" });
-    }
-
-    // Only link a chat the student actually owns; a stale/foreign id is ignored.
-    const chat = mongoose.isValidObjectId(chatId)
-      ? await Chat.findOne({ _id: chatId, userId: req.user._id })
-      : null;
-
-    // One at a time per student + question, so a double submit finds the
-    // first one instead of filing it twice.
-    const { question: filed, created } = await fileQuestion({
-      user: req.user,
-      text,
-      normalized,
-      chat,
-      source: "student",
-    });
-    res.status(created ? 201 : 200).json({ success: true, question: filed });
-  } catch (error) {
-    console.error("askAdmin error:", error);
-    res.status(500).json({ success: false, message: "Failed to send your question" });
-  }
-};
-
-export const getMyQuestions = async (req, res) => {
-  try {
-    const questions = await UnansweredQuestion.find({ askedBy: req.user._id })
-      .select("-answeredBy -askerEmail")
-      .sort({ createdAt: -1, _id: -1 })
-      .limit(200);
-    res.json({ success: true, questions });
-  } catch (error) {
-    console.error("getMyQuestions error:", error);
-    res.status(500).json({ success: false, message: "Failed to load your questions" });
-  }
-};
-
 // POST /api/questions/feedback { chatId, index, rating: "up" | "down" }
 // Thumbs up / down on one of the student's chatbot replies. "down" sends the
 // question (and the bot's answer) to the admins; their answer comes back into
@@ -311,7 +259,7 @@ async function notifyAskers(questions, text, { edited = false } = {}) {
     notify(asker, {
       type: "question_answered",
       message,
-      link: asker.role === "student" ? (delivered ? `/chat?chat=${chatId}` : "/questions") : "",
+      link: asker.role === "student" ? (delivered ? `/chat?chat=${chatId}` : "/chat") : "",
       emailSubject: message,
       emailHeading: message,
       emailBody: `You asked:\n${preview(question.question, 500)}\n\nAnswer from the university:\n${text}`,

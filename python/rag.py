@@ -648,9 +648,9 @@ def _replace_hindi_words(text):
 
 
 def _retry_in_roman_urdu(prompt, language, history=None):
-    """Re-call Ollama with a sterner instruction after a script slip-up.
+    """Re-ask the LLM with a sterner instruction after a script slip-up.
 
-    Llama 3.2:3b sometimes ignores the "no Devanagari" rule on first try.
+    Models sometimes ignore the "no Devanagari" rule on the first try.
     A retry with a more emphatic system message succeeds far more often
     than tweaking temperature would. History is preserved so the model
     keeps conversational continuity even on the retry.

@@ -160,56 +160,6 @@ export const getUserActivity = async (req, res) => {
   }
 };
 
-export const updateUser = async (req, res) => {
-  const { role, departmentId } = req.body ?? {};
-  const staffTitle = parseStaffTitle(req.body?.staffTitle);
-  if (titleError(staffTitle)) return res.status(400).json({ success: false, message: titleError(staffTitle) });
-  try {
-    if (!mongoose.isValidObjectId(req.params.id)) {
-      return res.status(404).json({ success: false, message: "User not found" });
-    }
-    const user = await User.findById(req.params.id);
-    if (!user) return res.status(404).json({ success: false, message: "User not found" });
-
-    if (role !== undefined) {
-      if (!["student", "staff", "admin"].includes(role)) {
-        return res.status(400).json({ success: false, message: "Invalid role" });
-      }
-      // An admin demoting themselves could leave the system with no admin.
-      if (user._id.equals(req.user._id) && role !== "admin") {
-        return res.status(400).json({ success: false, message: "You cannot remove your own admin role" });
-      }
-      user.role = role;
-    }
-
-    if (departmentId !== undefined) {
-      if (departmentId === null || departmentId === "") {
-        user.department = null;
-      } else {
-        const dept = mongoose.isValidObjectId(departmentId) && await Department.findById(departmentId);
-        if (!dept) return res.status(400).json({ success: false, message: "Invalid department" });
-        user.department = dept._id;
-      }
-    }
-
-    if (staffTitle !== undefined) user.staffTitle = staffTitle;
-
-    if (user.role === "staff" && !user.department) {
-      return res.status(400).json({
-        success: false,
-        message: "Staff users must have a department",
-      });
-    }
-
-    await user.save();
-    await clearStaleStaffLinks(user);
-    res.json({ success: true, user });
-  } catch (error) {
-    console.error("updateUser error:", error);
-    res.status(500).json({ success: false, message: "Failed to update user" });
-  }
-};
-
 export const blockUser = async (req, res) => {
   const { isBlocked } = req.body ?? {};
   // A real boolean only — the string "false" must not block anyone.

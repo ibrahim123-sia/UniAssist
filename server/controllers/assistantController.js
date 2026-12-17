@@ -54,7 +54,7 @@ export const askAssistant = async (req, res) => {
       if (tab === "scholarship" && SCHOLARSHIP_TYPES.includes(b.scholarshipType)) filter.scholarshipType = b.scholarshipType;
     }
     const candidates = await Listing.find({ ...filter, $and: and })
-      .select({ createdBy: 0, extractedBy: 0, __v: 0, submittedBy: 0, source: 0 })
+      .select({ createdBy: 0, extractedBy: 0, __v: 0, source: 0 })
       .sort({ publishedAt: -1 })
       .limit(120);
     const scored = (await personalize(req.user, candidates)).sort((a, b2) => (b2.match?.score ?? 0) - (a.match?.score ?? 0));
@@ -63,7 +63,7 @@ export const askAssistant = async (req, res) => {
     // The listing the student has open, if any (always included).
     let selected = null;
     if (b.listingId && mongoose.isValidObjectId(b.listingId)) {
-      const doc = await Listing.findOne({ _id: b.listingId, status: "published", ...programClause(req.user) }).select({ createdBy: 0, extractedBy: 0, __v: 0, submittedBy: 0, source: 0 });
+      const doc = await Listing.findOne({ _id: b.listingId, status: "published", ...programClause(req.user) }).select({ createdBy: 0, extractedBy: 0, __v: 0, source: 0 });
       if (doc) {
         const [p] = await personalize(req.user, [doc]);
         selected = p;

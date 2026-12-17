@@ -10,7 +10,7 @@ import { searchLiveJobs, liveProviders } from "../services/liveJobs.js";
 // saving, recommendations, the MS-abroad plan, AI help to apply, calendar
 // files and the live search on outside job sites.
 
-const PUBLIC_PROJECTION = { createdBy: 0, extractedBy: 0, __v: 0, submittedBy: 0, source: 0 };
+const PUBLIC_PROJECTION = { createdBy: 0, extractedBy: 0, __v: 0, source: 0 };
 const MAX_SAVED = 200;
 
 const startOfToday = () => {

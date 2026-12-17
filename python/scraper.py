@@ -560,78 +560,6 @@ def chunk_elements(elements, page_title=None):
 
 
 # =============================================================
-# LEGACY API - kept so existing callers don't break
-# =============================================================
-
-def scrape_page(url):
-    """Return a single flat string of the cleaned page (legacy).
-
-    New code should call `extract_structured()` instead, which preserves
-    heading/paragraph boundaries. This shim joins them with double
-    newlines so the result is at least readable.
-    """
-    _title, elements = extract_structured(url)
-    if not elements:
-        return ""
-    return "\n\n".join(e["text"] for e in elements)
-
-
-def is_garbage_text(text):
-    if not text:
-        return True
-    sample = text[:1000]
-    weird = sum(1 for c in sample if ord(c) > 127)
-    if len(sample) > 0 and (weird / len(sample)) > 0.2:
-        return True
-    if "\x00" in text[:500] or "�" in text[:500]:
-        return True
-    if len(text) < config.MIN_TEXT_LENGTH and not contains_important_info(text):
-        return True
-    return False
-
-
-def clean_text(text):
-    """Legacy text-level filter. Prefer per-chunk `is_junk_chunk`."""
-    if is_garbage_text(text):
-        return None
-    if len(text) >= config.MIN_TEXT_LENGTH:
-        return text
-    if contains_important_info(text):
-        return text
-    return None
-
-
-def chunk_text(text):
-    """Legacy entry point: char-based chunking with sentence-safe ends.
-
-    Only used by old callers. The pipeline now goes
-    extract_structured -> chunk_elements which is much smarter.
-    """
-    if not text or not text.strip():
-        return []
-
-    size = config.TARGET_CHUNK_SIZE
-    overlap = config.CHUNK_OVERLAP
-    chunks = []
-    start = 0
-    while start < len(text):
-        end = min(start + size, len(text))
-        if end < len(text):
-            original = end
-            while end > start and text[end] not in [".", "!", "?", "\n"]:
-                end -= 1
-            if end <= start + size // 2:
-                end = original
-        chunk = text[start:end].strip()
-        if chunk and len(chunk) >= config.MIN_CHUNK_LENGTH and not is_junk_chunk(chunk):
-            chunks.append(chunk)
-        start = end - overlap
-        if start <= 0 or start >= end:
-            start = end
-    return chunks
-
-
-# =============================================================
 # PERSISTENCE
 # =============================================================
 
@@ -655,23 +583,9 @@ def save_chunks(chunks):
     print(f"  Saved {len(chunks)} chunks to {config.CHUNKS_FILE}")
 
 
-def load_urls():
-    if os.path.exists(config.URLS_FILE):
-        with open(config.URLS_FILE, "r", encoding="utf-8") as f:
-            return [line.strip() for line in f if line.strip()]
-    return []
-
-
 def load_pages():
     if os.path.exists(config.CLEAN_PAGES_FILE):
         with open(config.CLEAN_PAGES_FILE, "r", encoding="utf-8") as f:
-            return json.load(f)
-    return []
-
-
-def load_chunks():
-    if os.path.exists(config.CHUNKS_FILE):
-        with open(config.CHUNKS_FILE, "r", encoding="utf-8") as f:
             return json.load(f)
     return []
 

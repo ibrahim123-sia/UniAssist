@@ -229,11 +229,14 @@ describe("issues", () => {
 });
 
 describe("chat + questions", () => {
-  test("B-07: a double-submitted 'Ask admin' is stored once", async () => {
+  test("B-07: a double-submitted thumbs-down files the question once", async () => {
     const s = await login("student");
-    const ask = () => http.post("/api/question", { token: s.token }).send({ question: "When is the convocation this year?" });
-    const [a, b] = await Promise.all([ask(), ask()]);
-    assert.deepEqual([a.status, b.status].sort(), [200, 201]);
+    const chat = await createChat(s.user, {
+      messages: [{ role: "user", content: "When is the convocation this year?", timestamp: Date.now() }, { role: "assistant", content: "Not sure.", timestamp: Date.now() }],
+    });
+    const down = () => http.post("/api/question/feedback", { token: s.token }).send({ chatId: String(chat._id), index: 1, rating: "down" });
+    const [a, b] = await Promise.all([down(), down()]);
+    assert.deepEqual([a.status, b.status], [200, 200]);
     assert.equal(await UnansweredQuestion.countDocuments({ askedBy: s.user._id }), 1);
   });
 
@@ -249,8 +252,13 @@ describe("chat + questions", () => {
 
   test("F-06: a question group lists its representative first", async () => {
     const asker = await login("student");
-    const older = (await http.post("/api/question", { token: asker.token }).send({ question: "What is the fee structure for BSCS?" })).body.question;
-    await http.post("/api/question", { token: asker.token }).send({ question: "fees??" });
+    const dislike = async (q) => {
+      const chat = await createChat(asker.user, { messages: [{ role: "user", content: q, timestamp: Date.now() }, { role: "assistant", content: "Not sure.", timestamp: Date.now() }] });
+      const r = await http.post("/api/question/feedback", { token: asker.token }).send({ chatId: String(chat._id), index: 1, rating: "down" });
+      return { _id: r.body.questionId };
+    };
+    const older = await dislike("What is the fee structure for BSCS?");
+    await dislike("fees??");
     fetchMock.on("POST", "/questions/cluster", (c) =>
       json({ clusters: [{ ids: c.json.items.map((i) => i.id), representativeId: String(older._id) }] })
     );

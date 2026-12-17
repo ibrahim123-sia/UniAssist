@@ -95,7 +95,6 @@ const titlesCache = new Map(); // deptId → { at, titles }
 
 // A new complaint should count straight away for its department.
 export const forgetDepartmentTitles = (deptId) => titlesCache.delete(String(deptId));
-export const clearDepartmentTitlesCache = () => titlesCache.clear();
 
 async function recentTitles(deptId) {
   const key = String(deptId);

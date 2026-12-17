@@ -110,7 +110,7 @@ export async function answerListingQuery(user, q) {
   // Try all filters, then drop the last one at a time until something matches.
   for (let n = extra.length; n >= 0; n--) {
     const where = { ...filter, $and: [...and, ...extra.slice(0, n)] };
-    const projection = { createdBy: 0, extractedBy: 0, __v: 0, submittedBy: 0, source: 0 };
+    const projection = { createdBy: 0, extractedBy: 0, __v: 0, source: 0 };
     results =
       q.kind === "event"
         ? await Listing.find(where).select(projection).sort({ eventDate: 1 }).limit(60)

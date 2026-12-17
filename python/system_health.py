@@ -249,6 +249,3 @@ def get_details(embeddings_loaded, whisper_loaded, collection=None):
     return cached
 
 
-def clear_cache():
-    with _cache_lock:
-        _cache["value"], _cache["at"] = None, 0.0

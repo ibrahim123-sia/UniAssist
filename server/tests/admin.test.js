@@ -25,16 +25,24 @@ beforeEach(() => {
   mailbox.clear();
 });
 
-// "Ask an admin" is rate limited to 10 per student per hour, so tests that
-// ask several questions use their own student.
-const ask = (text, who = student) => http.post("/api/question", { token: who.token }).send({ question: text });
+// A student's thumbs-down on the bot's reply sends the question to the
+// admins. -> { status, body: { questionId, question } }
+const ask = async (text, who = student) => {
+  const chat = await createChat(who.user, {
+    messages: [{ role: "user", content: text, timestamp: Date.now() }, { role: "assistant", content: "I don't have that information.", timestamp: Date.now() }],
+  });
+  const res = await http.post("/api/question/feedback", { token: who.token }).send({ chatId: String(chat._id), index: 1, rating: "down" });
+  const q = res.body.questionId ? await UnansweredQuestion.findById(res.body.questionId).lean() : null;
+  return { status: res.status, chat, body: { ...res.body, question: q && { ...q, _id: String(q._id) } } };
+};
 
 describe("unanswered questions", () => {
-  test("student asks an admin → admins notified; duplicate asks reuse the question", async () => {
+  test("a thumbs-down → admins notified; the same question again reuses it", async () => {
     const res = await ask("Can I take a summer course at another university?");
-    assert.equal(res.status, 201);
-    assert.equal(res.body.question.source, "student");
-    assert.equal(res.body.question.normalizedQuestion, undefined, "internal key never sent");
+    assert.equal(res.status, 200);
+    assert.equal(res.body.feedback, "down");
+    assert.equal(res.body.question.source, "disliked");
+    assert.equal(res.body.question.botAnswer, "I don't have that information.");
     await waitFor(() => Notification.exists({ userId: admin.user._id, type: "question_new" }));
 
     const again = await ask("can i take a SUMMER course at another university");
@@ -42,7 +50,7 @@ describe("unanswered questions", () => {
     assert.equal(again.body.question._id, res.body.question._id);
   });
 
-  test("an auto-captured question is promoted when the student asks an admin", async () => {
+  test("an auto-captured question is promoted when the student dislikes the reply", async () => {
     const auto = await UnansweredQuestion.create({
       question: "Is the transport service free?",
       normalizedQuestion: "is the transport service free",
@@ -52,11 +60,11 @@ describe("unanswered questions", () => {
     const res = await ask("Is the transport service free?");
     assert.equal(res.status, 200);
     assert.equal(res.body.question._id, String(auto._id));
-    assert.equal((await UnansweredQuestion.findById(auto._id)).source, "student");
+    assert.equal((await UnansweredQuestion.findById(auto._id)).source, "disliked");
   });
 
   test("answer with addToKB: KB call carries the internal secret, asker is notified + emailed", async () => {
-    const { body } = await ask("When are the convocation gowns distributed?");
+    const { body, chat } = await ask("When are the convocation gowns distributed?");
     const id = body.question._id;
     fetchMock.on("POST", (c) => c.url === `${PYTHON}/kb/qa`, () => json({ success: true, id: "qa_abc123" }));
 
@@ -84,11 +92,10 @@ describe("unanswered questions", () => {
     await waitFor(() => mailbox.to(student.user.email).length === 1);
     assert.match(mailbox.to(student.user.email)[0].html, /One week before the ceremony/);
 
-    // The student sees the answer in "My Questions".
-    const mine = await http.get("/api/question/my", { token: student.token });
-    const q = mine.body.questions.find((x) => x._id === id);
-    assert.equal(q.status, "answered");
-    assert.equal(q.askerEmail, undefined);
+    // The answer is added to the student's chat, under the disliked reply.
+    await waitFor(async () => (await Chat.findById(chat._id)).messages.some((m) => m.fromAdmin === "answer"));
+    const delivered = (await Chat.findById(chat._id)).messages.find((m) => m.fromAdmin === "answer");
+    assert.match(delivered.content, /One week before the ceremony/);
 
     // Audit log for the admin write.
     await waitFor(() => AuditLog.exists({ actor: admin.user._id, targetId: id }));

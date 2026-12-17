@@ -162,7 +162,6 @@ for (const [name, aliases] of SKILLS) {
   for (const alias of aliases) if (!BY_NAME.has(alias.toLowerCase())) BY_NAME.set(alias.toLowerCase(), name);
 }
 
-export const SKILL_NAMES = SKILLS.map(([name]) => name);
 
 // "react js" / "ReactJS" / "react" → "React". Unknown skills keep the
 // student's own spelling (trimmed), so nothing typed is lost.

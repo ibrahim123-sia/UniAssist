@@ -3,8 +3,7 @@ import {
   textMessageController,
   emailMessageController,
   voiceMessageController,
-  transcribeMessageController,
-  transcriptionHealth
+  transcribeMessageController
 } from '../controllers/messageController.js'
 import { protect } from '../middlewares/auth.js'
 import { userChatLimiter } from '../middlewares/rateLimit.js'
@@ -22,7 +21,5 @@ messageRouter.post('/email', userChatLimiter, emailMessageController)
 messageRouter.post('/voice', audioJson, userChatLimiter, voiceMessageController)
 // Transcribe only — returns text for the user to review/edit before sending
 messageRouter.post('/transcribe', audioJson, userChatLimiter, transcribeMessageController)
-// Health check
-messageRouter.get('/health', transcriptionHealth)
 
 export default messageRouter

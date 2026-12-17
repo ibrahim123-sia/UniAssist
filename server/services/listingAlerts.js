@@ -69,7 +69,7 @@ export async function runDeadlineReminders(now = new Date()) {
 export async function runMatchAlerts(now = new Date()) {
   const since = new Date(now.getTime() - 7 * DAY_MS);
   const fresh = await Listing.find({ status: "published", publishedAt: { $gte: since } })
-    .select({ createdBy: 0, extractedBy: 0, __v: 0, submittedBy: 0 })
+    .select({ createdBy: 0, extractedBy: 0, __v: 0 })
     .limit(200);
   if (!fresh.length) return 0;
 

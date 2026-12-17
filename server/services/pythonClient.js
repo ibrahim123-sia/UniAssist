@@ -125,27 +125,8 @@ async function postInternal(path, body, timeoutMs) {
   }
 }
 
-// Scrape + structure a job/scholarship page. Returns Python's
-// `{kind, sourceUrl, extractedBy, fields}`. Python's 400 (bad/unsafe URL,
-// non-HTML) and 502 (page unreachable) pass through with their message.
-export async function extractListing(url, kind) {
-  const response = await postInternal("/listings/extract", { url, kind }, EXTRACT_TIMEOUT_MS);
-  if (!response.ok) {
-    const detail = await readDetail(response);
-    if (response.status === 400) throw new PythonServiceError(400, detail || "Invalid or unsupported URL");
-    if (response.status === 422) throw new PythonServiceError(400, "Invalid URL or kind");
-    if (response.status === 502) throw new PythonServiceError(502, detail || "Could not fetch that page");
-    throw new PythonServiceError(502, `Extraction service error (${response.status})`);
-  }
-  const data = await response.json().catch(() => null);
-  if (!data || typeof data !== "object" || typeof data.fields !== "object" || !data.fields) {
-    throw new PythonServiceError(502, "Extraction service returned an invalid response");
-  }
-  return data;
-}
-
 // Background variant for the admin's progress UI: start the extraction and
-// poll it. Same validation/messages as extractListing. → jobId (string)
+// poll it. → jobId (string)
 export async function startExtractJob(url, kind, text) {
   const body = text ? { url, kind, text } : { url, kind };
   const response = await postInternal("/listings/extract-jobs", body, EXTRACT_JOB_TIMEOUT_MS);
@@ -346,19 +327,6 @@ export async function transcribeWithPython(buffer, extension) {
   } catch (error) {
     console.error("Whisper transcription error:", error.message);
     return { success: false, error: `Transcription failed: ${error.message}` };
-  }
-}
-
-// Cheap liveness probe — doesn't burn an LLM call.
-export async function pythonIsHealthy() {
-  try {
-    const response = await fetch(`${PYTHON_BACKEND_URL}/health`, {
-      headers: internalHeaders(),
-      signal: AbortSignal.timeout(5000),
-    });
-    return response.ok;
-  } catch {
-    return false;
   }
 }
 

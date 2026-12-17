@@ -4,9 +4,7 @@ import {
   getChats, 
   getChatById, 
   deleteChat, 
-  updateChatName,
-  clearChatMessages,
-  getChatStats 
+  updateChatName
 } from '../controllers/chatController.js'
 import { protect } from '../middlewares/auth.js'
 
@@ -26,11 +24,5 @@ chatRouter.delete('/delete', protect, deleteChat)
 
 // Update chat name
 chatRouter.put('/rename', protect, updateChatName)
-
-// Clear all messages in a chat (keep chat)
-chatRouter.post('/clear', protect, clearChatMessages)
-
-// Get chat statistics
-chatRouter.get('/:chatId/stats', protect, getChatStats)
 
 export default chatRouter

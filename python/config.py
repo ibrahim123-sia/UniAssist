@@ -64,7 +64,6 @@ WEBSITES = [
 # These control how web pages are fetched and processed.
 
 REQUEST_TIMEOUT = 10            # Seconds to wait before giving up on a page
-MIN_TEXT_LENGTH = 50            # Pages shorter than this are skipped
 
 
 # =============================================================
@@ -78,15 +77,10 @@ MIN_TEXT_LENGTH = 50            # Pages shorter than this are skipped
 #   - MIN_CHUNK_LENGTH:  chunks below this are merged with the next one
 #                        (so a one-line section doesn't become its own
 #                        useless chunk).
-#
-# Legacy CHUNK_SIZE / CHUNK_OVERLAP are kept as fallbacks for code that
-# still references them, but the new pipeline uses the structural sizes.
 
 TARGET_CHUNK_SIZE = 900         # Soft target: aim for chunks ~this size
 MAX_CHUNK_SIZE = 1600           # Hard ceiling before forcing a paragraph split
 MIN_CHUNK_LENGTH = 120          # Below this -> merged with neighbour
-CHUNK_SIZE = TARGET_CHUNK_SIZE  # Back-compat alias
-CHUNK_OVERLAP = 150             # Used only by legacy splitters
 
 
 # =============================================================
@@ -154,19 +148,6 @@ LISTING_URL_PATTERNS = [
     "/archives/",
 ]
 
-# Text patterns removed from the final scraped content
-UNWANTED_TEXT_PATTERNS = [
-    "WhatsApp us",
-    "Share:",
-    "Previous post",
-    "Next post",
-    "You may also like",
-    "Read More",
-    "Home ",
-    "Archives - Muhammad Ali Jinnah University",
-    "- Muhammad Ali Jinnah University",
-]
-
 
 # =============================================================
 # EMBEDDING & VECTOR DATABASE
@@ -175,7 +156,6 @@ UNWANTED_TEXT_PATTERNS = [
 # ChromaDB stores these vectors for fast similarity search.
 
 EMBEDDING_MODEL = "all-MiniLM-L6-v2"   # Lightweight, fast, 384 dimensions
-EMBEDDING_DIMENSION = 384               # Output size of the embedding model
 CHROMA_DB_PATH = os.path.join(BASE_DIR, "chroma_db")  # Where ChromaDB stores its files
 COLLECTION_NAME = "university_chunks"   # Name of the vector collection
 BATCH_SIZE = 100                        # Chunks processed at a time during build

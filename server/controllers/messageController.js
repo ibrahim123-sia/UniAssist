@@ -5,7 +5,6 @@ import {
   buildHistoryPayload,
   decodeAudioDataUrl,
   transcribeWithPython,
-  pythonIsHealthy,
   moderationCheck,
   MAX_PROMPT_CHARS,
 } from "../services/pythonClient.js";
@@ -336,16 +335,3 @@ export const transcribeMessageController = async (req, res) => {
   }
 };
 
-export const transcriptionHealth = async (req, res) => {
-  const healthy = await pythonIsHealthy();
-  res.json({
-    success: true,
-    health: {
-      pythonBackend: healthy,
-      whisper: healthy, // local transcription is part of the Python service
-      timestamp: new Date().toISOString(),
-      audioFormats: ["webm", "wav", "mp3", "ogg", "m4a"],
-    },
-    message: healthy ? "All systems operational" : "Python backend connection issue",
-  });
-};

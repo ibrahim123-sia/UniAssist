@@ -12,7 +12,7 @@ import Listing, {
 } from "../models/Listing.js";
 import { LISTING_UPLOAD_DIR } from "../middlewares/upload.js";
 import { deleteUpload } from "../services/fileStore.js";
-import { extractListing, startExtractJob, getExtractJob, documentText } from "../services/pythonClient.js";
+import { startExtractJob, getExtractJob, documentText } from "../services/pythonClient.js";
 import { escapeRegex } from "../utils/regex.js";
 import { withKeyLock } from "../utils/keyedLock.js";
 import { STUDENT_PROGRAMS } from "../utils/programs.js";
@@ -294,41 +294,6 @@ async function saveExtractedListing(extracted, { kind, requestedUrl, adminId }) 
 }
 
 // ---------------------------------------------------------------- admin
-
-export const scrapeListing = async (req, res) => {
-  try {
-    const { url: requestedUrl, kind, error: inputError } = parseScrapeRequest(req.body);
-    if (inputError) return res.status(400).json({ success: false, message: inputError });
-
-    // Cheap pre-check so a re-scrape of the same link doesn't burn an LLM call.
-    const preExisting = await findDuplicate(kind, requestedUrl);
-    if (preExisting) return duplicateResponse(res, preExisting);
-
-    let extracted;
-    try {
-      extracted = await extractListing(requestedUrl, kind);
-    } catch (error) {
-      const status = error.status || 502;
-      if (status >= 500) console.error("scrapeListing: extraction failed:", error.message);
-      return res.status(status).json({ success: false, message: error.message });
-    }
-
-    const { listing, duplicate } = await saveExtractedListing(extracted, {
-      kind,
-      requestedUrl,
-      adminId: req.user._id,
-    });
-    if (duplicate) return duplicateResponse(res, duplicate);
-
-    res.status(201).json({ success: true, listing });
-  } catch (error) {
-    if (error.name === "ValidationError") {
-      return res.status(502).json({ success: false, message: `Extracted data was invalid: ${validationMessage(error)}` });
-    }
-    console.error("scrapeListing error:", error);
-    res.status(500).json({ success: false, message: "Failed to scrape listing" });
-  }
-};
 
 // ---------------------------------------------------------------- admin: scrape jobs
 //
@@ -705,7 +670,7 @@ export const uploadListingPoster = (req, res) => {
 // ---------------------------------------------------------------- student
 
 // Internal bookkeeping students don't need.
-const PUBLIC_PROJECTION = { createdBy: 0, extractedBy: 0, __v: 0, submittedBy: 0, source: 0 };
+const PUBLIC_PROJECTION = { createdBy: 0, extractedBy: 0, __v: 0, source: 0 };
 
 // A student only sees the jobs/scholarships meant for their program, plus
 // those open to everyone. Staff, admins and students without a program see all.

@@ -420,11 +420,6 @@ def _query_token_weights(text):
     return weights
 
 
-def _meaningful_tokens(text):
-    """Keyword tokens for a question (typed + expansion), unweighted."""
-    return list(_query_token_weights(text))
-
-
 def _stem(word):
     """Normalize common academic suffixes and spelling variations (singular/plural, UK/US spelling)."""
     w = word.lower()

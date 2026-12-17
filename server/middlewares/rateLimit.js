@@ -112,7 +112,6 @@ export const emailTestLimiter = rateLimit({
   message: tooMany("Too many test emails. Please try again in a few minutes."),
 });
 
-// Student "Ask an admin" — each one notifies every admin.
 // Thumbs up / down on chatbot replies — by user.
 export const replyFeedbackLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
@@ -121,15 +120,6 @@ export const replyFeedbackLimiter = rateLimit({
   legacyHeaders: false,
   keyGenerator: byUser,
   message: tooMany("Too many ratings. Please try again later."),
-});
-
-export const questionAskLimiter = rateLimit({
-  windowMs: 60 * 60 * 1000,
-  limit: 10,
-  standardHeaders: "draft-8",
-  legacyHeaders: false,
-  keyGenerator: byUser,
-  message: tooMany("You've sent too many questions to the admin. Please try again later."),
 });
 
 // Student "Register a complaint" from a chat — each one notifies (and emails)
