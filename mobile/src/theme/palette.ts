@@ -6,7 +6,6 @@ const light = {
   // Core
   bg: "#E8F1F0",
   surface: "#FFFFFF",
-  surface2: "#FFFFFF",
   surfaceMuted: "#F0F6F5", // filled block inside a card (web --surface-muted)
   border: "#CBDBDA",
   borderStrong: "#C0D0CF",
@@ -20,16 +19,10 @@ const light = {
   placeholder: "#7B8C92",
   primary: "#1C875A",
   primaryHover: "#18714C",
-  primaryPressed: "#145F3F",
   onPrimary: "#FFFFFF",
   link: "#197A52",
-  linkHover: "#145F3F",
-  aiBubble: "#E4F1EB",
   aiBubbleText: "#122027",
   aiBubbleLink: "#145F3F",
-  accent: "#3791BE",
-  accentStrong: "#2D769A",
-  accentSoft: "#EBF4F9",
   iconBox: "#E4F1EB",
 
   // Layout
@@ -58,15 +51,11 @@ const light = {
   infoBorder: "#A4CFBD",
 
   // States
-  focusRing: "rgba(28,135,90,0.28)",
   disabledBg: "#D7E4E3",
   disabledText: "#94A4A9",
 
   // Shadow tint: cards pick up a little of the brand green.
   shadow: "#1C875A",
-
-  // Charts, in order
-  chart: ["#1C875A", "#3791BE", "#2A78D6", "#EDA100", "#6250D6", "#E34948"],
 };
 
 export type Palette = typeof light;
@@ -74,7 +63,6 @@ export type Palette = typeof light;
 const dark: Palette = {
   bg: "#0A1512",
   surface: "#0F1D19",
-  surface2: "#11211C",
   surfaceMuted: "#102019",
   border: "#1C302A",
   borderStrong: "#243B34",
@@ -88,16 +76,10 @@ const dark: Palette = {
   placeholder: "#64807A",
   primary: "#1C875A",
   primaryHover: "#187550",
-  primaryPressed: "#145F3F",
   onPrimary: "#FFFFFF",
   link: "#6EDDA8",
-  linkHover: "#A3EBC8",
-  aiBubble: "#13261F",
   aiBubbleText: "#E4F0EB",
   aiBubbleLink: "#6EDDA8",
-  accent: "#7CC4E8",
-  accentStrong: "#7CC4E8",
-  accentSoft: "#10232E",
   iconBox: "#12291F",
 
   navHover: "#11231D",
@@ -123,13 +105,10 @@ const dark: Palette = {
   infoBg: "#10232E",
   infoBorder: "#1D3A4A",
 
-  focusRing: "rgba(110,221,168,0.45)",
   disabledBg: "#13211C",
   disabledText: "#4D6660",
 
   shadow: "#000000",
-
-  chart: ["#3FBF86", "#7CC4E8", "#FBBF4C", "#F472A6", "#A78BFA", "#94A3B8"],
 };
 
 export const palette = { light, dark };

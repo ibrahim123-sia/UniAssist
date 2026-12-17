@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { View } from "react-native";
 import { useSelector } from "react-redux";
 import { Briefcase, GraduationCap, CalendarDays } from "lucide-react-native";
@@ -16,15 +16,11 @@ const KINDS = [
 ];
 
 // The Career tab: Jobs, Scholarships and Events in one place (the web
-// sidebar's Career group). navigate("Career", { kind }) opens a given list.
-export default function CareerScreen({ navigation, route }: any) {
+// sidebar's Career group).
+export default function CareerScreen({ navigation }: any) {
   const { C } = useTheme();
   const program = useSelector((s: RootState) => s.auth.user?.program);
-  const [kind, setKind] = useState<ListingKind>(route.params?.kind || "job");
-
-  useEffect(() => {
-    if (route.params?.kind) setKind(route.params.kind);
-  }, [route.params?.kind]);
+  const [kind, setKind] = useState<ListingKind>("job");
 
   // One line that doesn't change between the three lists, so they don't jump.
   const subtitle = program ? `Picked for ${program} students, best match first.` : "Jobs, scholarships and events, best match first.";

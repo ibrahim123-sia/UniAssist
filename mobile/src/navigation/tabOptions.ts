@@ -4,7 +4,7 @@ import type { EdgeInsets } from "react-native-safe-area-context";
 // the screen edge. StudentTabs pads every scene by tabBarSpace so lists never
 // scroll underneath it.
 export const TAB_BAR_HEIGHT = 68;
-export const TAB_BAR_GAP = 12;
+const TAB_BAR_GAP = 12;
 
 export const tabBarBottom = (insets: EdgeInsets) => Math.max(insets.bottom, TAB_BAR_GAP) + 4;
 

@@ -2,7 +2,6 @@ import React from "react";
 import { View } from "react-native";
 import Svg, { Circle, Defs, LinearGradient, Path, Stop } from "react-native-svg";
 import { useTheme } from "../hooks/useTheme";
-import { radius } from "../theme/palette";
 
 // The UniAssist glyph (graduation cap over a chat bubble, as in the app icon),
 // the same drawing as the web's BrandGlyph.
@@ -19,22 +18,6 @@ export const BrandGlyph: React.FC<{ size: number; color: string; strokeWidth?: n
     <Path d="M16 4.5 27 9l-11 4.5L5 9l11-4.5Z" fill={color} />
   </Svg>
 );
-
-// The brand mark: the glyph in white on a primary rounded square.
-export const BrandMark: React.FC<{ size?: number }> = ({ size = 36 }) => {
-  const { C } = useTheme();
-  return (
-    <View
-      accessible={false}
-      style={{
-        width: size, height: size, borderRadius: size >= 48 ? 16 : radius.logo,
-        backgroundColor: C.primary, alignItems: "center", justifyContent: "center",
-      }}
-    >
-      <BrandGlyph size={size * 0.72} color={C.onPrimary} />
-    </View>
-  );
-};
 
 // The assistant's face in every chat: the glyph on the hero gradient.
 export const BotAvatar: React.FC<{ size?: number }> = ({ size = 30 }) => {
