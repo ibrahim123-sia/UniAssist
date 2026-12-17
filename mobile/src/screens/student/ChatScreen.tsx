@@ -11,8 +11,8 @@ import {
   Wallet, Building, BookOpen, Briefcase,
 } from "lucide-react-native";
 import type { LucideIcon } from "lucide-react-native";
-import { Audio } from "expo-av";
-import * as FileSystem from "expo-file-system";
+import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioRecorder } from "expo-audio";
+import * as FileSystem from "expo-file-system/legacy";
 import moment from "moment";
 import { useTheme } from "../../hooks/useTheme";
 import { useElapsed } from "../../hooks/useElapsed";
@@ -61,11 +61,8 @@ const precedingQuestion = (messages: ChatMessage[], index: number): string | nul
 const botText = (m: ChatMessage) =>
   m.listings?.length ? m.content.split("\n").filter((line) => !line.startsWith("- **")).join("\n") : m.content;
 
-// Stop and release a recording; safe to call on one that already stopped.
-const releaseRecording = async (rec: Audio.Recording) => {
-  try { await rec.stopAndUnloadAsync(); } catch { /* already unloaded */ }
-  await Audio.setAudioModeAsync({ allowsRecordingIOS: false }).catch(() => {});
-};
+// Recording off again (iOS keeps the session in record mode otherwise).
+const recordingModeOff = () => setAudioModeAsync({ allowsRecording: false }).catch(() => {});
 
 const deleteFile = (uri?: string | null) => {
   if (uri) FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {});
@@ -123,7 +120,10 @@ export default function ChatScreen({ route, navigation }: any) {
   const [complaintFor, setComplaintFor] = useState<{ key: string; question: string | null } | null>(null);
   const [complaints, setComplaints] = useState<Record<string, ComplaintResult>>({});
   const listExtra = useMemo(() => ({ rating, complaints }), [rating, complaints]);
-  const recordingRef = useRef<Audio.Recording | null>(null);
+  // HIGH_QUALITY: AAC in an .m4a file on Android and iOS.
+  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  // True while a recording is running (the recorder itself lives for the screen).
+  const recordingRef = useRef(false);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const mountedRef = useRef(true);
   const listRef = useRef<FlatList<ChatMessage>>(null);
@@ -152,31 +152,30 @@ export default function ChatScreen({ route, navigation }: any) {
     return () => {
       mountedRef.current = false;
       clearTimer();
-      const rec = recordingRef.current;
-      recordingRef.current = null;
-      if (rec) releaseRecording(rec).then(() => deleteFile(rec.getURI()));
+      if (recordingRef.current) {
+        recordingRef.current = false;
+        recorder.stop().catch(() => {}).then(() => { deleteFile(recorder.uri); recordingModeOff(); });
+      }
     };
   }, []);
 
   const startRec = async () => {
     try {
-      const perm = await Audio.requestPermissionsAsync();
+      const perm = await AudioModule.requestRecordingPermissionsAsync();
       if (!perm.granted) return Alert.alert("Microphone permission is required");
-      await Audio.setAudioModeAsync({ allowsRecordingIOS: true, playsInSilentModeIOS: true });
-      const { recording } = await Audio.Recording.createAsync(
-        Audio.RecordingOptionsPresets.HIGH_QUALITY
-      );
+      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+      await recorder.prepareToRecordAsync();
       if (!mountedRef.current) {
-        await releaseRecording(recording);
-        deleteFile(recording.getURI());
+        await recordingModeOff();
         return;
       }
-      recordingRef.current = recording;
+      recorder.record();
+      recordingRef.current = true;
       setSeconds(0);
       setRecState("recording");
       timerRef.current = setInterval(() => setSeconds((s) => s + 1), 1000);
     } catch (e: any) {
-      await Audio.setAudioModeAsync({ allowsRecordingIOS: false }).catch(() => {});
+      await recordingModeOff();
       Alert.alert("Couldn't start recording", e?.message || "Try again");
     }
   };
@@ -184,14 +183,14 @@ export default function ChatScreen({ route, navigation }: any) {
   // Transcribe-only, like the web app: the text is added to the input so the
   // user can review/edit it before sending.
   const stopRec = async (transcribe: boolean) => {
-    const rec = recordingRef.current;
-    if (!rec) return;
-    recordingRef.current = null;
+    if (!recordingRef.current) return;
+    recordingRef.current = false;
     clearTimer();
     const duration = seconds;
     setRecState(transcribe ? "transcribing" : "idle");
-    await releaseRecording(rec);
-    const uri = rec.getURI();
+    try { await recorder.stop(); } catch { /* already stopped */ }
+    await recordingModeOff();
+    const uri = recorder.uri;
     if (!transcribe || !uri) {
       deleteFile(uri);
       return;
@@ -208,7 +207,7 @@ export default function ChatScreen({ route, navigation }: any) {
       }
       const b64 = await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 });
       setTranscribeStart(Date.now());
-      // expo-av's HIGH_QUALITY preset records AAC in an .m4a container on both platforms.
+      // The HIGH_QUALITY preset records AAC in an .m4a container on both platforms.
       const size = info.exists ? info.size : Math.floor((b64.length * 3) / 4);
       const { data } = await apiTranscribe(`data:audio/m4a;base64,${b64}`, duration, size);
       if (!mountedRef.current) return;

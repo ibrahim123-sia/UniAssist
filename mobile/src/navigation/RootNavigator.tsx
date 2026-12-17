@@ -53,7 +53,7 @@ export default function RootNavigator() {
     <NavigationContainer
       theme={{ ...navTheme, colors: { ...navTheme.colors, background: C.bg, card: C.surface, border: C.border, primary: C.primary } }}
     >
-      <Stack.Navigator screenOptions={{ headerShown: false }}>
+      <Stack.Navigator id="root" screenOptions={{ headerShown: false }}>
         {!signedIn ? (
           <>
             <Stack.Screen name="Login" component={LoginScreen} />

@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { View, Text, Pressable, Alert, ActivityIndicator } from "react-native";
 import moment from "moment";
-import * as FileSystem from "expo-file-system";
+import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 import { Paperclip, Star } from "lucide-react-native";
 import { useTheme } from "../hooks/useTheme";

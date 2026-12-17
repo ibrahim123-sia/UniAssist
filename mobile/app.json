@@ -2,15 +2,10 @@
   "expo": {
     "name": "UniAssist",
     "slug": "uniassist",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "icon": "./assets/icon.png",
-    "splash": {
-      "image": "./assets/splash-icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#1C875A"
-    },
     "assetBundlePatterns": [
       "**/*"
     ],
@@ -27,7 +22,7 @@
         "backgroundColor": "#1C875A"
       },
       "package": "edu.maju.uniassist",
-      "versionCode": 4,
+      "versionCode": 5,
       "permissions": [
         "android.permission.RECORD_AUDIO",
         "android.permission.MODIFY_AUDIO_SETTINGS"
@@ -43,7 +38,7 @@
       ],
       "expo-document-picker",
       [
-        "expo-av",
+        "expo-audio",
         {
           "microphonePermission": "UniAssist uses the microphone to transcribe voice questions."
         }
@@ -56,7 +51,19 @@
           }
         }
       ],
-      "expo-font"
+      "expo-font",
+      "expo-sharing",
+      "expo-status-bar",
+      "expo-asset",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#1C875A",
+          "imageWidth": 200
+        }
+      ]
     ],
     "extra": {
       "eas": {

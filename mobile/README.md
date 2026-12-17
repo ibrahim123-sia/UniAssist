@@ -2,8 +2,8 @@
 
 <img src="../.github/assets/mobile-app.png" alt="UniAssist mobile app: sign in, jobs, MS-abroad scholarships and application tracking" width="100%" />
 
-Student app for UniAssist at MAJU (Muhammad Ali Jinnah University). Expo SDK 51 /
-React Native 0.74, TypeScript, React Navigation, Redux Toolkit + redux-persist.
+Student app for UniAssist at MAJU (Muhammad Ali Jinnah University). Expo SDK 58 /
+React Native 0.88, React 19, TypeScript, React Navigation 7, Redux Toolkit + redux-persist.
 
 - **Students only.** Staff and administrators use the UniAssist web portal. Signing
   in with a staff/admin account is refused before any token is stored ("UniAssist

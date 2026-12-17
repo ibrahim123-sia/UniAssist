@@ -22,9 +22,9 @@ export default function StudentTabs() {
   const insets = useSafeAreaInsets();
   return (
     <Tab.Navigator
+      id="tabs"
       tabBar={(props) => <TabBar {...props} icons={ICONS} />}
-      screenOptions={{ headerShown: false }}
-      sceneContainerStyle={{ backgroundColor: C.bg, paddingBottom: tabBarSpace(insets) }}
+      screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: C.bg, paddingBottom: tabBarSpace(insets) } }}
     >
       <Tab.Screen name="Chats" component={ChatListScreen} />
       <Tab.Screen name="Issues" component={IssuesScreen} options={{ tabBarLabel: "My issues" }} />
