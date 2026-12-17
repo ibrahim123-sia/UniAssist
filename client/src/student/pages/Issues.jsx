@@ -5,6 +5,7 @@ import { Plus, FileText, Clock, CheckCircle2, AlertCircle, RefreshCw } from "luc
 import moment from "moment";
 import { fetchMyIssues } from "../../redux/slices/issueSlice";
 import { statusStyle } from "../../utils/issues";
+import PageHeader, { headerButton } from "../../components/PageHeader";
 
 const STATUSES = ["All", "Pending", "In Progress", "Resolved", "Closed", "Rejected"];
 
@@ -26,20 +27,16 @@ const Issues = () => {
   return (
     <div className="h-full overflow-y-auto bg-bg text-text">
       <div className="max-w-5xl mx-auto p-4 md:p-6">
-        <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
-          <div>
-            <h1 className="text-2xl font-extrabold text-heading">My Issues</h1>
-            <p className="text-sm mt-1 text-muted">
-              Track support requests and replies from departments
-            </p>
-          </div>
-          <Link
-            to="/issues/new"
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-control font-bold text-sm bg-primary text-on-primary hover:bg-primary-hover focus-ring disabled:bg-disabled-bg disabled:text-disabled-text transition-colors"
-          >
-            <Plus className="w-4 h-4" /> New Issue
-          </Link>
-        </div>
+        <PageHeader
+          icon={AlertCircle}
+          title="My issues"
+          description="Requests you sent to a university department, and their replies."
+          actions={
+            <Link to="/issues/new" className={headerButton}>
+              <Plus className="w-4 h-4" /> New issue
+            </Link>
+          }
+        />
 
         <div className="flex gap-2 mb-6 flex-wrap">
           {STATUSES.map((s) => (

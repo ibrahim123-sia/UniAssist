@@ -1,17 +1,25 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useDispatch, useSelector } from "react-redux";
+import { useSearchParams } from "react-router-dom";
 import axios from "../../utils/axios";
-import { appendMessages } from "../../redux/slices/chatSlice";
-import { askAdmin } from "../../redux/slices/questionSlice";
+import { appendMessages, patchMessage, setSelectedChat } from "../../redux/slices/chatSlice";
 import Message from "../components/Message";
 import ChatComposer from "../components/ChatComposer";
 import ChatWaitIndicator from "../../components/ChatWaitIndicator";
+import BotAvatar from "../../components/BotAvatar";
 import toast from "react-hot-toast";
-import { MessageSquare, Sparkles } from "lucide-react";
+import { Book, Briefcase, Building, Wallet } from "lucide-react";
 
-const MAX_QUESTION_CHARS = 2000;
 const EMPTY = [];
+
+// Starter questions on an empty chat (clicking one sends it).
+const STARTERS = [
+  { Icon: Wallet, text: "What is the fee structure for the Bachelor programs?" },
+  { Icon: Building, text: "Is MAJU recognized by H.E.C?" },
+  { Icon: Book, text: "In which areas MAJU offer degrees?" },
+  { Icon: Briefcase, text: "Show me jobs that match my profile" },
+];
 
 // The user question each assistant message replied to (by index), so every
 // Message gets a plain string prop instead of a lookup closure.
@@ -40,9 +48,8 @@ const ChatPage = () => {
   // chats can wait at once; within one chat Send waits for the reply so the
   // conversation stays in order.
   const [pending, setPending] = useState({});
-  // "Ask an admin" state per assistant message, keyed `${chatId}:${index}`:
-  // 'sending' | 'sent'.
-  const [askStates, setAskStates] = useState({});
+  // Thumbs up/down being saved, keyed `${chatId}:${index}`.
+  const [rating, setRating] = useState({});
   // "Register a complaint" per assistant message, same keys:
   // { open: true } while the form shows, { result } once filed.
   const [complaints, setComplaints] = useState({});
@@ -62,12 +69,12 @@ const ChatPage = () => {
   // identity, or every memoised Message would re-render).
   const latest = useRef({});
   useLayoutEffect(() => {
-    latest.current = { chatId, messages, questions, askStates, pending, token };
+    latest.current = { chatId, messages, rating, pending, token };
   });
 
   const waiting = !!pendingHere;
   useEffect(() => {
-    containRef.current?.scrollTo({ top: containRef.current.scrollHeight, behavior: "smooth" });
+    if (messages.length || waiting) containRef.current?.scrollTo({ top: containRef.current.scrollHeight, behavior: "smooth" });
   }, [messages.length, chatId, waiting]);
 
   const openComplaint = useCallback((index) => {
@@ -93,38 +100,56 @@ const ChatPage = () => {
     if (!result.duplicate) toast.success("Complaint registered");
   }, []);
 
-  // Forward the user question that the assistant message at `index` replied to.
-  const handleAskAdmin = useCallback(
-    async (index) => {
-      const { chatId: id, questions: qs, askStates: states } = latest.current;
+  // Thumbs up / down on the reply at `index`. Down sends the question to the
+  // university admin; their answer is added to this chat later.
+  const handleRate = useCallback(
+    async (index, value) => {
+      const { chatId: id, rating: busy, token: authToken } = latest.current;
       if (!id) return;
       const key = `${id}:${index}`;
-      if (states[key]) return;
-
-      const question = qs[index];
-      if (!question) {
-        toast.error("Couldn't find the question for this reply.");
-        return;
-      }
-
-      setAskStates((s) => ({ ...s, [key]: "sending" }));
-      const result = await dispatch(
-        askAdmin({ question: question.slice(0, MAX_QUESTION_CHARS), chatId: id })
-      ).unwrap();
-      if (result.success) {
-        setAskStates((s) => ({ ...s, [key]: "sent" }));
-        toast.success("Sent to admin");
-      } else {
-        setAskStates((s) => {
-          const next = { ...s };
+      if (busy[key]) return;
+      setRating((r) => ({ ...r, [key]: value }));
+      try {
+        const { data } = await axios.post(
+          "/api/question/feedback",
+          { chatId: id, index, rating: value },
+          { headers: { Authorization: authToken } }
+        );
+        if (!data.success) throw new Error(data.message);
+        dispatch(patchMessage({ chatId: id, index, patch: { feedback: data.feedback, ...(data.questionId && { questionId: data.questionId }) } }));
+        if (data.feedback === "down") toast.success("Sent to the university admin");
+      } catch (error) {
+        toast.error(error.response?.data?.message || error.message || "Couldn't save your rating");
+      } finally {
+        setRating((r) => {
+          const next = { ...r };
           delete next[key];
           return next;
         });
-        toast.error(result.message || "Failed to send your question");
       }
     },
     [dispatch]
   );
+
+  // A notification can link straight to a chat: /chat?chat=<id>.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkedChat = searchParams.get("chat");
+  useEffect(() => {
+    if (!linkedChat) return;
+    let cancelled = false;
+    axios
+      .get(`/api/chat/${linkedChat}`, { headers: { Authorization: token } })
+      .then(({ data }) => {
+        if (!cancelled && data.success) dispatch(setSelectedChat(data.chat));
+      })
+      .catch(() => toast.error("Couldn't open that chat"))
+      .finally(() => {
+        if (!cancelled) setSearchParams({}, { replace: true });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [linkedChat, token, dispatch, setSearchParams]);
 
   // Called by the composer with already-validated text. Resolves to
   // { restore: true } when the text should go back into the input.
@@ -185,78 +210,66 @@ const ChatPage = () => {
 
   const canComplain = user?.role !== "admin" && user?.role !== "staff";
 
+  const firstName = (user?.name || "").trim().split(/\s+/)[0];
+
   return (
-    <div className="flex-1 flex flex-col h-full overflow-hidden bg-bg">
-      <div className="flex-1 flex flex-col py-4 md:py-6 overflow-hidden">
-        {/* Welcome Message when no chats */}
-        {messages.length === 0 && !selectedChat && (
-          <div className="w-full max-w-4xl mx-auto px-4 md:px-6">
-            <div className="mb-4 p-4 md:p-6 rounded-card border bg-surface border-border shadow-card">
-              <div className="flex flex-col md:flex-row items-center gap-4">
-                <div className="w-12 h-12 rounded-control flex items-center justify-center bg-primary shrink-0">
-                  <Sparkles className="w-6 h-6 text-on-primary" strokeWidth={2} />
-                </div>
-                <div className="flex-1 text-center md:text-left">
-                  <h2 className="text-lg font-bold text-heading mb-2">Welcome to UniAssist!</h2>
-                  <p className="text-sm text-muted">
-                    Your intelligent assistant for MAJU. Ask questions, draft emails, and get personalized help.
-                  </p>
-                </div>
+    <div className="flex flex-col h-full overflow-hidden bg-bg">
+      <div ref={containRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
+        <div className="w-full max-w-3xl mx-auto px-4 md:px-6 py-6">
+          {messages.length === 0 ? (
+            <div className="motion-fade-up flex flex-col items-center text-center pt-4 md:pt-12 [@media(max-height:720px)]:pt-0">
+              <BotAvatar size={64} className="[@media(max-height:720px)]:!w-12 [@media(max-height:720px)]:!h-12" />
+              <h1 className="mt-4 text-2xl md:text-[28px] font-extrabold text-heading tracking-tight">
+                {firstName ? `Hi ${firstName}, how can I help?` : "How can I help?"}
+              </h1>
+              <p className="mt-2 max-w-md text-[15px] text-muted">
+                Ask about admissions, fees, exams and campus life, or find jobs and scholarships that fit you. You can
+                also use your voice.
+              </p>
+              <div className="motion-stagger mt-8 [@media(max-height:720px)]:mt-5 w-full grid grid-cols-1 sm:grid-cols-2 gap-3 text-left">
+                {STARTERS.map((starter) => (
+                  <button
+                    key={starter.text}
+                    type="button"
+                    onClick={() => handleSend(starter.text, "text")}
+                    disabled={!chatId || waiting}
+                    className="lift flex items-start gap-3 p-3 sm:p-4 text-left rounded-card border border-border bg-surface shadow-card hover:border-primary-200 hover:shadow-panel disabled:opacity-60 focus-ring"
+                  >
+                    <span className="w-9 h-9 shrink-0 rounded-control bg-icon-box text-nav-active-text flex items-center justify-center">
+                      <starter.Icon className="w-[18px] h-[18px]" aria-hidden="true" />
+                    </span>
+                    <span className="text-sm font-medium text-text pt-1.5">{starter.text}</span>
+                  </button>
+                ))}
               </div>
             </div>
-          </div>
-        )}
+          ) : (
+            messages.map((message, index) => {
+              const key = `${chatId}:${index}`;
+              const actionable = message.role !== "user" && index !== 0;
+              return (
+                <Message
+                  key={key}
+                  message={message}
+                  index={index}
+                  chatId={chatId}
+                  question={actionable ? questions[index] : undefined}
+                  onRate={actionable ? handleRate : undefined}
+                  ratingPending={rating[key]}
+                  onRegisterComplaint={actionable && canComplain ? openComplaint : undefined}
+                  complaint={complaints[key]}
+                  onComplaintCancel={closeComplaint}
+                  onComplaintFiled={complaintFiled}
+                />
+              );
+            })
+          )}
 
-        {/* Chat Messages Area */}
-        <div ref={containRef} className="flex-1 mb-3 overflow-y-auto overscroll-contain scroll-smooth">
-          <div className="w-full max-w-4xl mx-auto px-4 md:px-6">
-            {messages.length === 0 ? (
-              <div className="h-full flex flex-col items-center justify-center min-h-[60vh]">
-                <div className="text-center max-w-md">
-                  <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-nav-active-bg flex items-center justify-center">
-                    <MessageSquare className="w-8 h-8 text-nav-active-text" />
-                  </div>
-                  <p className="text-xl md:text-3xl font-bold text-center text-heading mb-2">
-                    Ask me Anything
-                  </p>
-                  <p className="text-sm text-muted">
-                    Start a conversation or choose a topic below
-                  </p>
-                </div>
-              </div>
-            ) : (
-              messages.map((message, index) => {
-                const key = `${chatId}:${index}`;
-                const actionable = message.role !== "user" && index !== 0;
-                return (
-                  <Message
-                    key={key}
-                    message={message}
-                    index={index}
-                    chatId={chatId}
-                    question={actionable ? questions[index] : undefined}
-                    onAskAdmin={actionable ? handleAskAdmin : undefined}
-                    askState={askStates[key]}
-                    onRegisterComplaint={actionable && canComplain ? openComplaint : undefined}
-                    complaint={complaints[key]}
-                    onComplaintCancel={closeComplaint}
-                    onComplaintFiled={complaintFiled}
-                  />
-                );
-              })
-            )}
-
-            {pendingHere && <ChatWaitIndicator startedAt={pendingHere.startedAt} />}
-          </div>
+          {pendingHere && <ChatWaitIndicator startedAt={pendingHere.startedAt} />}
         </div>
-
-        <ChatComposer
-          chatId={chatId}
-          busy={!!pendingHere}
-          showTopics={messages.length === 0}
-          onSend={handleSend}
-        />
       </div>
+
+      <ChatComposer chatId={chatId} busy={!!pendingHere} onSend={handleSend} />
     </div>
   );
 };

@@ -7,6 +7,7 @@ import { ClipboardList, Briefcase, GraduationCap, ExternalLink, Loader2, Calenda
 import { listApplications, saveApplication } from "../../utils/careerApi";
 import { APPLICATION_STEPS, applicationLabel } from "../../utils/applications";
 import { safeHref } from "../../utils/listings";
+import PageHeader from "../../components/PageHeader";
 
 // The student's application tracker: everything they're preparing for or
 // have applied to, grouped by stage, with interview dates and follow-ups.
@@ -14,8 +15,8 @@ import { safeHref } from "../../utils/listings";
 const STAGES = [
   { key: "preparing", hint: "Getting ready to apply" },
   { key: "applied", hint: "Waiting to hear back" },
-  { key: "interview", hint: "Interview stage" },
-  { key: "offer", hint: "Offers" },
+  { key: "interview", hint: "Interviews in progress" },
+  { key: "offer", hint: "Offers you received" },
   { key: "closed", hint: "Not selected or withdrawn" },
 ];
 const stageOf = (status) => (["rejected", "withdrawn"].includes(status) ? "closed" : status);
@@ -68,12 +69,11 @@ const MyApplications = () => {
   return (
     <div className="h-full overflow-y-auto bg-bg text-text">
       <div className="max-w-5xl mx-auto p-4 md:p-6 space-y-5">
-        <header>
-          <h1 className="text-2xl font-extrabold text-heading">My Applications</h1>
-          <p className="text-sm mt-1 text-muted">
-            Jobs, internships and scholarships you're preparing for or have applied to. You apply on the organisation's site; track it here and we'll remind you to follow up.
-          </p>
-        </header>
+        <PageHeader
+          icon={ClipboardList}
+          title="My applications"
+          description="Jobs and scholarships you're preparing for or have applied to. You apply on the organisation's site; track it here and we'll remind you to follow up."
+        />
 
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
           {STAGES.map((s) => {
@@ -151,19 +151,19 @@ const MyApplications = () => {
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className={`px-2 py-0.5 rounded-full border text-xs font-semibold ${TONE[a.status]}`}>{applicationLabel(a.status)}</span>
                     <select
                       value={a.status}
                       onChange={(e) => move(a, e.target.value)}
                       aria-label={`Status of ${a.listing?.title}`}
-                      className="px-2 py-1 rounded-control border text-xs bg-input-bg border-input-border text-text"
+                      title="Change the status"
+                      className={`h-8 pl-3 pr-2 rounded-full border text-xs font-bold cursor-pointer focus-ring ${TONE[a.status]}`}
                     >
                       {APPLICATION_STEPS.map((s) => (
                         <option key={s.value} value={s.value}>{s.label}</option>
                       ))}
                     </select>
                     {href && (
-                      <a href={href} target="_blank" rel="noopener noreferrer" className="text-xs font-semibold text-link inline-flex items-center gap-1">
+                      <a href={href} target="_blank" rel="noopener noreferrer" className="h-8 px-2.5 rounded-control text-xs font-semibold text-link hover:bg-nav-hover inline-flex items-center gap-1 focus-ring">
                         Apply page <ExternalLink className="w-3 h-3" />
                       </a>
                     )}

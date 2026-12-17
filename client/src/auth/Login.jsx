@@ -23,7 +23,7 @@ const FEATURES = [
 // Top-level path sections each role may open; mirrors the role guards in
 // App.jsx so a stale `from` can't bounce the user through a redirect.
 const ROLE_PATHS = {
-  student: ["/chat", "/jobs", "/events", "/scholarships", "/issues", "/questions", "/applications", "/career-profile", "/profile"],
+  student: ["/chat", "/jobs", "/events", "/scholarships", "/issues", "/applications", "/career-profile", "/profile"],
   staff: ["/staff", "/profile"],
   admin: ["/admin", "/profile"],
 };

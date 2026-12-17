@@ -2,8 +2,9 @@ import React, { useEffect, useRef, useState } from "react";
 import { useSelector } from "react-redux";
 import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
-import { FileText, Upload, X, Save, Loader2, Plane, Briefcase, Sparkles, Trash2 } from "lucide-react";
+import { FileText, Upload, X, Save, Loader2, Plane, Briefcase, Sparkles, Trash2, Target } from "lucide-react";
 import { getCareerProfile, saveCareerProfile, uploadCv, removeCv } from "../../utils/careerApi";
+import PageHeader, { headerButton } from "../../components/PageHeader";
 
 // What the jobs/scholarships match score, eligibility check and MS-abroad
 // plan are worked out from. Every field is optional.
@@ -224,21 +225,16 @@ const CareerProfile = () => {
   return (
     <div className="h-full overflow-y-auto bg-bg text-text">
       <form onSubmit={onSave} className="max-w-3xl mx-auto p-4 md:p-6 space-y-5">
-        <header className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-extrabold text-heading">Career profile</h1>
-            <p className="text-sm mt-1 text-muted">
-              Used to match you to jobs, scholarships and events, and to check your eligibility. Only you and the AI helper see it.
-            </p>
-          </div>
-          <button
-            type="submit"
-            disabled={saving}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-control font-bold text-sm bg-primary text-on-primary hover:bg-primary-hover disabled:opacity-60 focus-ring"
-          >
-            {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Save profile
-          </button>
-        </header>
+        <PageHeader
+          icon={Target}
+          title="Career profile"
+          description="Used to match you to jobs, scholarships and events, and to check your eligibility. Only you and the AI helper see it."
+          actions={
+            <button type="submit" disabled={saving} className={headerButton}>
+              {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Save profile
+            </button>
+          }
+        />
 
         <div className="p-4 rounded-card border bg-surface border-border shadow-card">
           <div className="flex items-center justify-between text-sm mb-2">

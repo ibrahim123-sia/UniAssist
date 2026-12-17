@@ -124,6 +124,14 @@ const chatSlice = createSlice({
       state.chats = [];
       state.selectedChat = null;
     },
+    // Merge fields into one stored message (e.g. the student's thumbs up/down).
+    patchMessage(state, action) {
+      const { chatId, index, patch } = action.payload;
+      for (const chat of [state.chats.find((c) => c._id === chatId), state.selectedChat?._id === chatId ? state.selectedChat : null]) {
+        const msg = chat?.messages?.[index];
+        if (msg) Object.assign(msg, patch);
+      }
+    },
     // Persist a completed exchange so it survives switching chats; the
     // server may also have auto-named the chat after its first question.
     appendMessages(state, action) {
@@ -178,5 +186,5 @@ const chatSlice = createSlice({
   },
 });
 
-export const { setSelectedChat, resetChat, appendMessages } = chatSlice.actions;
+export const { setSelectedChat, resetChat, appendMessages, patchMessage } = chatSlice.actions;
 export default chatSlice.reducer;

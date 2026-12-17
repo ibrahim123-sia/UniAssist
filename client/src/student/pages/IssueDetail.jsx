@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
-import { ArrowLeft, Send, Paperclip, FileText, Image as ImageIcon, Clock, MessageSquare } from "lucide-react";
+import { ArrowLeft, Send, Paperclip, FileText, Image as ImageIcon, Clock, MessageSquare, Info } from "lucide-react";
 import moment from "moment";
 import toast from "react-hot-toast";
 import {
@@ -18,6 +18,15 @@ import { openProtectedFile } from "../../utils/protectedFile";
 const MAX_REPLY_CHARS = 5000;
 const MAX_FEEDBACK_CHARS = 1000;
 const RATABLE_STATUSES = ["Resolved", "Closed"];
+
+// One line on what happens next, by status (dept = the department's name).
+const NEXT_STEP = {
+  Pending: (dept) => `${dept} hasn't picked this up yet. You'll get a notification when they reply.`,
+  "In Progress": (dept) => `${dept} is working on it. If they ask you something, reply below.`,
+  Resolved: (dept) => `${dept} marked this resolved. Please rate how it went below.`,
+  Closed: () => "This issue is closed.",
+  Rejected: (dept) => `${dept} couldn't take this on. Their reason is below; you can raise a new issue with another department.`,
+};
 
 const IssueDetail = () => {
   const { id } = useParams();
@@ -114,12 +123,15 @@ const IssueDetail = () => {
 
   return (
     <div className="h-full overflow-y-auto bg-bg text-text">
-      <div className="max-w-3xl mx-auto p-6 md:p-8">
-        <Link to="/issues" className="inline-flex items-center gap-1.5 text-sm mb-5 text-muted hover:text-text focus-ring rounded">
-          <ArrowLeft className="w-4 h-4" /> Back to issues
+      <div className="max-w-3xl mx-auto p-4 md:p-6">
+        <Link
+          to="/issues"
+          className="inline-flex items-center gap-1.5 mb-4 -ml-1 px-1 py-0.5 text-sm font-medium text-muted hover:text-heading rounded-control focus-ring"
+        >
+          <ArrowLeft className="w-4 h-4" /> My issues
         </Link>
 
-        <div className="p-6 rounded-card border border-border bg-surface shadow-card mb-5">
+        <div className="motion-fade-up p-5 sm:p-6 rounded-card border border-border bg-surface shadow-card mb-5">
           <div className="flex items-start justify-between gap-3 mb-3 flex-wrap">
             <h1 className="text-2xl font-extrabold text-heading">{issue.title}</h1>
             <span
@@ -145,6 +157,13 @@ const IssueDetail = () => {
           <p className="text-sm whitespace-pre-wrap text-text">
             {issue.description}
           </p>
+
+          {NEXT_STEP[issue.status] && (
+            <p className="mt-4 flex items-start gap-2 px-3 py-2.5 rounded-control border border-info-border bg-info-bg text-sm text-text">
+              <Info className="w-4 h-4 mt-0.5 shrink-0 text-info" aria-hidden="true" />
+              <span>{NEXT_STEP[issue.status](issue.department?.name || "The department")}</span>
+            </p>
+          )}
 
           {issue.status === "Rejected" && issue.rejectionReason && (
             <div className="mt-3 p-3 rounded-control border text-sm bg-danger-bg border-danger-border text-text">

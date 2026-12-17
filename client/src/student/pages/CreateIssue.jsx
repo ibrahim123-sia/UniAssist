@@ -1,19 +1,28 @@
 import React, { useEffect, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useNavigate, Link } from "react-router-dom";
-import { ArrowLeft, Upload, X, FileText, Image as ImageIcon } from "lucide-react";
+import { Upload, X, FileText, FilePlus2, Image as ImageIcon } from "lucide-react";
 import toast from "react-hot-toast";
 import { createIssue } from "../../redux/slices/issueSlice";
 import { fetchDepartments } from "../../redux/slices/departmentSlice";
+import PageHeader, { headerButton } from "../../components/PageHeader";
 
+const card = "p-5 border bg-surface border-border rounded-card shadow-card";
+const sectionTitle = "flex items-center gap-2 mb-4 text-sm font-bold text-heading";
+const stepNo = "w-6 h-6 rounded-full bg-nav-active-bg text-nav-active-text text-xs font-bold flex items-center justify-center";
+const labelClass = "block text-[13px] font-semibold mb-1.5 text-label";
+const fieldClass =
+  "w-full px-3 py-2.5 border text-sm bg-input-bg rounded-control border-input-border text-text placeholder:text-placeholder focus:border-primary focus:outline-none focus:shadow-[var(--focus-ring)]";
+
+// Stored value -> what the student reads.
 const CATEGORIES = [
-  "finance",
-  "academics",
-  "IT",
-  "administrative",
-  "hostel",
-  "library",
-  "other",
+  ["finance", "Fees and finance"],
+  ["academics", "Academics and exams"],
+  ["IT", "IT, email and portals"],
+  ["administrative", "Admin and documents"],
+  ["hostel", "Hostel"],
+  ["library", "Library"],
+  ["other", "Something else"],
 ];
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
@@ -53,11 +62,6 @@ const CreateIssue = () => {
     dispatch(fetchDepartments());
   }, [dispatch]);
 
-  useEffect(() => {
-    if (!departmentId && departments.length > 0) {
-      setDepartmentId(departments[0]._id);
-    }
-  }, [departments, departmentId]);
 
   const onFileChange = (e) => {
     const incoming = Array.from(e.target.files || []);
@@ -116,90 +120,107 @@ const CreateIssue = () => {
 
   return (
     <div className="h-full overflow-y-auto bg-bg text-text">
-      <div className="max-w-3xl mx-auto p-6 md:p-8">
-        <Link to="/issues" className="inline-flex items-center gap-1.5 text-sm mb-5 text-muted hover:text-text focus-ring rounded">
-          <ArrowLeft className="w-4 h-4" /> Back to issues
-        </Link>
+      <div className="max-w-3xl mx-auto p-4 md:p-6">
+        <PageHeader
+          back={{ to: "/issues", label: "My issues" }}
+          icon={FilePlus2}
+          title="New issue"
+          description="Tell the university what's wrong. Pick the right department so it reaches the right team."
+        />
 
-        <h1 className="text-2xl font-extrabold mb-1 text-heading">Submit a new issue</h1>
-        <p className="text-sm mb-6 text-muted">
-          Pick the right department so the issue reaches the right team.
-        </p>
+        <form onSubmit={onSubmit} className="motion-fade-up space-y-4">
+          {/* 1. The problem */}
+          <section className={card}>
+            <h2 className={sectionTitle}>
+              <span className={stepNo}>1</span> What's the problem?
+            </h2>
+            <div className="space-y-4">
+              <div>
+                <label htmlFor="issue-title" className={labelClass}>Short title</label>
+                <input
+                  id="issue-title"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="e.g. Fee voucher shows the wrong amount"
+                  maxLength={MAX_TITLE_CHARS}
+                  required
+                  className={fieldClass}
+                />
+              </div>
+              <div>
+                <label htmlFor="issue-description" className={labelClass}>Details</label>
+                <textarea
+                  id="issue-description"
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  maxLength={MAX_DESCRIPTION_CHARS}
+                  rows={5}
+                  required
+                  aria-describedby="issue-description-hint"
+                  placeholder="What happened, when, and what you've already tried."
+                  className={`${fieldClass} resize-y`}
+                />
+                <p id="issue-description-hint" className="mt-1.5 text-xs text-muted">
+                  Add your roll number, course code or voucher number if it helps them find your case.
+                </p>
+              </div>
+            </div>
+          </section>
 
-        <form onSubmit={onSubmit} className="space-y-5">
-          <div className="p-5 border bg-surface border-border rounded-card shadow-card">
-            <label className="block text-[13px] font-semibold mb-[7px] text-label">Title</label>
-            <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Brief summary of your issue"
-              maxLength={MAX_TITLE_CHARS}
-              className="w-full px-3 py-2.5 border text-sm bg-input-bg rounded-control border-input-border text-text placeholder:text-placeholder focus:border-primary focus:outline-none focus:shadow-[var(--focus-ring)]"
-            />
-          </div>
-
-          <div className="grid md:grid-cols-2 gap-4">
-            <div className="p-5 border bg-surface border-border rounded-card shadow-card">
-              <label className="block text-[13px] font-semibold mb-[7px] text-label">Department</label>
-              <select
-                value={departmentId}
-                onChange={(e) => setDepartmentId(e.target.value)}
-                className="w-full px-3 py-2.5 border text-sm bg-input-bg rounded-control border-input-border text-text placeholder:text-placeholder focus:border-primary focus:outline-none focus:shadow-[var(--focus-ring)]"
-              >
-                {departments.length === 0 && <option value="">No departments available</option>}
-                {departments.map((d) => (
-                  <option key={d._id} value={d._id}>
-                    {d.code} — {d.name}
+          {/* 2. Who handles it */}
+          <section className={card}>
+            <h2 className={sectionTitle}>
+              <span className={stepNo}>2</span> Who should handle it?
+            </h2>
+            <div className="grid md:grid-cols-2 gap-4">
+              <div>
+                <label htmlFor="issue-department" className={labelClass}>Department</label>
+                <select
+                  id="issue-department"
+                  value={departmentId}
+                  onChange={(e) => setDepartmentId(e.target.value)}
+                  required
+                  className={fieldClass}
+                >
+                  <option value="" disabled>
+                    {departments.length === 0 ? "No departments available" : "Choose a department"}
                   </option>
-                ))}
-              </select>
-              <p className="text-xs mt-1.5 text-muted">
-                SFC = Student Facilitation Center, IT = Tech support, HOD = Head of Department
-              </p>
+                  {departments.map((d) => (
+                    <option key={d._id} value={d._id}>
+                      {d.name} ({d.code})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="issue-category" className={labelClass}>Type of problem</label>
+                <select id="issue-category" value={category} onChange={(e) => setCategory(e.target.value)} className={fieldClass}>
+                  {CATEGORIES.map(([value, label]) => (
+                    <option key={value} value={value}>{label}</option>
+                  ))}
+                </select>
+              </div>
             </div>
-
-            <div className="p-5 border bg-surface border-border rounded-card shadow-card">
-              <label className="block text-[13px] font-semibold mb-[7px] text-label">Category</label>
-              <select
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                className="w-full px-3 py-2.5 border text-sm bg-input-bg rounded-control border-input-border text-text placeholder:text-placeholder focus:border-primary focus:outline-none focus:shadow-[var(--focus-ring)]"
-              >
-                {CATEGORIES.map((c) => (
-                  <option key={c} value={c}>{c}</option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="p-5 border bg-surface border-border rounded-card shadow-card">
-            <label className="block text-[13px] font-semibold mb-[7px] text-label">Description</label>
-            <textarea
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              maxLength={MAX_DESCRIPTION_CHARS}
-              rows={6}
-              placeholder="Describe your issue in detail. Include relevant dates, IDs, screenshots references."
-              className="w-full px-3 py-2.5 border text-sm resize-y bg-input-bg rounded-control border-input-border text-text placeholder:text-placeholder focus:border-primary focus:outline-none focus:shadow-[var(--focus-ring)]"
-            />
-          </div>
-
-          <div className="p-5 border bg-surface border-border rounded-card shadow-card">
-            <label className="block text-[13px] font-semibold mb-[7px] text-label">Attachments (optional)</label>
-            <p className="text-xs mb-3 text-muted">
-              PDF, JPEG, PNG, GIF or WebP. Max {MAX_FILES} files, 5MB each.
+            <p className="mt-3 text-xs text-muted">
+              Not sure which department?{" "}
+              <Link to="/chat" className="font-semibold text-link hover:text-link-hover rounded-sm focus-ring">
+                Describe it in chat
+              </Link>{" "}
+              and UniAssist will suggest one and register it for you.
             </p>
-            <label
-              className="inline-flex items-center gap-2 px-3 py-2 rounded-control cursor-pointer text-sm font-semibold bg-surface border border-border-strong text-label hover:bg-nav-hover focus-ring transition-colors"
-            >
+          </section>
+
+          {/* 3. Files */}
+          <section className={card}>
+            <h2 className={sectionTitle}>
+              <span className={stepNo}>3</span> Attachments <span className="font-medium text-muted">(optional)</span>
+            </h2>
+            <p className="text-xs mb-3 text-muted">
+              Screenshots or documents: PDF, JPEG, PNG, GIF or WebP. Up to {MAX_FILES} files, 5 MB each.
+            </p>
+            <label className="inline-flex items-center gap-2 h-10 px-3.5 rounded-control cursor-pointer text-sm font-semibold bg-surface border border-border-strong text-label hover:bg-nav-hover focus-within:shadow-[var(--focus-ring)] transition-colors">
               <Upload className="w-4 h-4" /> Add files
-              <input
-                type="file"
-                multiple
-                accept={ACCEPT}
-                onChange={onFileChange}
-                className="hidden"
-              />
+              <input type="file" multiple accept={ACCEPT} onChange={onFileChange} className="sr-only" />
             </label>
             {files.length > 0 && (
               <ul className="mt-3 space-y-2">
@@ -209,42 +230,30 @@ const CreateIssue = () => {
                     className="flex items-center justify-between px-3 py-2 border border-border text-sm bg-surface-muted rounded-control text-text"
                   >
                     <span className="inline-flex items-center gap-2 truncate">
-                      {f.type === "application/pdf" ? (
-                        <FileText className="w-4 h-4 shrink-0" />
-                      ) : (
-                        <ImageIcon className="w-4 h-4 shrink-0" />
-                      )}
+                      {f.type === "application/pdf" ? <FileText className="w-4 h-4 shrink-0" /> : <ImageIcon className="w-4 h-4 shrink-0" />}
                       <span className="truncate">{f.name}</span>
                       <span className="text-muted">({(f.size / 1024).toFixed(0)} KB)</span>
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => removeFile(idx)}
-                      className="text-muted hover:text-danger focus-ring rounded"
-                      aria-label="Remove file"
-                    >
+                    <button type="button" onClick={() => removeFile(idx)} className="p-1 text-muted hover:text-danger focus-ring rounded" aria-label={`Remove ${f.name}`}>
                       <X className="w-4 h-4" />
                     </button>
                   </li>
                 ))}
               </ul>
             )}
-          </div>
+          </section>
 
-          <div className="flex gap-3">
-            <button
-              type="submit"
-              disabled={submitting || departments.length === 0}
-              className="px-5 py-2.5 text-sm rounded-control font-bold bg-primary text-on-primary hover:bg-primary-hover focus-ring disabled:bg-disabled-bg disabled:text-disabled-text transition-colors"
-            >
-              {submitting ? "Registering…" : "Submit issue"}
+          <div className="flex flex-wrap items-center gap-3 pt-1">
+            <button type="submit" disabled={submitting || departments.length === 0} className={headerButton}>
+              {submitting ? "Sending…" : "Send to department"}
             </button>
             <Link
               to="/issues"
-              className="px-5 py-2.5 rounded-control font-bold text-sm bg-surface border border-border-strong text-label hover:bg-nav-hover focus-ring transition-colors"
+              className="inline-flex items-center h-10 px-4 rounded-control font-semibold text-sm text-label hover:bg-nav-hover focus-ring transition-colors"
             >
               Cancel
             </Link>
+            <span className="text-xs text-muted">You'll get a notification when they reply.</span>
           </div>
         </form>
       </div>

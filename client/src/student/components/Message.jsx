@@ -1,27 +1,33 @@
 import React, { memo, useCallback } from 'react';
 import {
-  User,
-  Sparkles,
   Mail,
   Calendar,
   Image as ImageIcon,
   Volume2,
   Mic,
   Info,
-  MessageCircleQuestion,
   Check,
-  Loader2,
   FileWarning,
   Briefcase,
   GraduationCap,
   CalendarDays,
   ChevronRight,
+  ThumbsUp,
+  ThumbsDown,
+  Landmark,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import MarkdownContent from '../../components/MarkdownContent';
 import SourceList from '../../components/SourceList';
 import ComplaintForm, { ComplaintResult } from './ComplaintForm';
+import BotAvatar from '../../components/BotAvatar';
 import moment from 'moment';
+
+// Small text button under a reply ("Ask an admin", "Register a complaint").
+const actionClass = (done) =>
+  `inline-flex items-center gap-1 h-7 px-2 rounded-control text-xs font-medium transition-colors disabled:cursor-default focus-ring ${
+    done ? 'text-success' : 'text-label enabled:hover:bg-nav-hover enabled:hover:text-heading'
+  }`;
 
 const LISTING_PAGES = {
   job: { path: '/jobs', Icon: Briefcase },
@@ -86,8 +92,8 @@ const Message = ({
   index,
   chatId,
   question,
-  onAskAdmin,
-  askState,
+  onRate,
+  ratingPending,
   onRegisterComplaint,
   complaint,
   onComplaintCancel,
@@ -100,15 +106,20 @@ const Message = ({
     !isUser &&
     message.answered === false &&
     (message.escalated === true || !!message.questionId);
-  const askStatus = escalated ? 'sent' : askState;
-  const showAsk = !isUser && !message.isImage && typeof onAskAdmin === 'function';
-  const showComplaint = !isUser && !message.isImage && typeof onRegisterComplaint === 'function';
+  const fromAdmin = !isUser && !!message.fromAdmin;
+  // A reply that lists jobs/scholarships/events isn't something to complain about.
+  const isListingReply = !isUser && message.listings?.length > 0;
+  const showRating = !isUser && !fromAdmin && !message.isImage && !escalated && typeof onRate === 'function';
+  const feedback = ratingPending || message.feedback;
+  const disliked = message.feedback === 'down';
+  const showComplaint = !isUser && !fromAdmin && !message.isImage && !isListingReply && typeof onRegisterComplaint === 'function';
   const complaintState = complaint?.result ? 'filed' : complaint?.open ? 'open' : undefined;
   // The server flagged the question as a likely personal complaint: offer it
   // up front instead of only as a small action.
   const promptComplaint = showComplaint && message.suggestComplaint === true && !complaintState;
 
-  const ask = useCallback(() => onAskAdmin?.(index), [onAskAdmin, index]);
+  const rateUp = useCallback(() => onRate?.(index, 'up'), [onRate, index]);
+  const rateDown = useCallback(() => onRate?.(index, 'down'), [onRate, index]);
   const openComplaint = useCallback(() => onRegisterComplaint?.(index), [onRegisterComplaint, index]);
   const cancelComplaint = useCallback(() => onComplaintCancel?.(index), [onComplaintCancel, index]);
   const filedComplaint = useCallback((result) => onComplaintFiled?.(index, result), [onComplaintFiled, index]);
@@ -125,186 +136,170 @@ const Message = ({
   ) : null;
 
   return (
-    <div className={`flex items-start gap-3 my-3 sm:my-4 ${isUser ? 'justify-end' : 'justify-start'}`}>
-      {/* Assistant Avatar */}
-      {!isUser && (
-        <div className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 bg-accent-soft text-accent-strong">
-          <Sparkles className="w-4 h-4" strokeWidth={2} />
-        </div>
-      )}
-
-      {/* Message Content */}
-      <div
-        className={`max-w-[85%] sm:max-w-[80%] rounded-2xl px-3 py-2 ${
-          isUser
-            ? 'bg-primary text-on-primary rounded-br-[4px] [&_a]:text-on-primary'
-            : 'bg-ai-bubble text-ai-bubble-text rounded-tl-[4px]'
-        }`}
-      >
-        {/* Message Header */}
-        <div className="flex items-center gap-2 mb-2">
-          {message.type === 'email' && <Mail className="w-4 h-4" />}
-          {message.type === 'deadline' && <Calendar className="w-4 h-4" />}
-          {message.isImage && <ImageIcon className="w-4 h-4" />}
-          {message.type === 'voice' && (
-            <div className="flex items-center gap-1">
-              <Mic className="w-4 h-4" />
-              <span className="text-xs opacity-75">Voice Message</span>
-            </div>
-          )}
-          {message.isVoiceResponse && <Volume2 className="w-4 h-4" />}
-          <span className="text-xs font-medium opacity-75">
-            {isUser ? 'You' : 'UniAssist'}
+    <div className={`motion-message flex items-end gap-2.5 my-4 ${isUser ? 'justify-end' : 'justify-start'}`}>
+      {!isUser &&
+        (fromAdmin ? (
+          <span className="w-[30px] h-[30px] mb-7 shrink-0 rounded-full bg-info-bg text-info border border-info-border flex items-center justify-center" aria-hidden="true">
+            <Landmark className="w-4 h-4" />
           </span>
-        </div>
+        ) : (
+          <BotAvatar size={30} className="mb-7" />
+        ))}
 
-        {/* Message Body */}
-        <div className="text-sm sm:text-base">
-          {/* Voice message processing indicator */}
-          {message.type === 'voice' && message.isProcessing && (
-            <div
-              className={`flex items-center gap-2 text-sm ${isUser ? 'text-on-primary/80' : 'text-ai-bubble-link'}`}
-            >
-              <Mic className="w-4 h-4 animate-pulse" />
-              <span>Processing voice message...</span>
+      <div className={`max-w-[88%] sm:max-w-[78%] min-w-0 flex flex-col ${isUser ? 'items-end' : 'items-start'}`}>
+        <div
+          className={`rounded-2xl px-3.5 py-2.5 shadow-card ${
+            isUser
+              ? 'bg-primary text-on-primary rounded-br-md [&_a]:text-on-primary'
+              : fromAdmin
+                ? 'bg-surface text-text border border-info-border rounded-bl-md'
+                : 'bg-surface text-text border border-border rounded-bl-md'
+          }`}
+        >
+          {fromAdmin && (
+            <p className="flex items-center gap-1.5 mb-1.5 text-xs font-bold text-info">
+              <Landmark className="w-3.5 h-3.5" aria-hidden="true" />
+              {message.fromAdmin === 'update' ? 'Updated answer from the university' : 'Answer from the university'}
+            </p>
+          )}
+          {/* What kind of message, when it isn't plain text */}
+          {(message.type === 'email' || message.type === 'deadline' || message.isImage || message.type === 'voice' || message.isVoiceResponse) && (
+            <div className={`flex items-center gap-1.5 mb-1.5 text-xs font-medium ${isUser ? 'text-on-primary/80' : 'text-muted'}`}>
+              {message.type === 'email' && (<><Mail className="w-3.5 h-3.5" /> Email draft</>)}
+              {message.type === 'deadline' && (<><Calendar className="w-3.5 h-3.5" /> Deadline</>)}
+              {message.isImage && (<><ImageIcon className="w-3.5 h-3.5" /> Image</>)}
+              {message.type === 'voice' && (<><Mic className="w-3.5 h-3.5" /> Voice message</>)}
+              {message.isVoiceResponse && (<><Volume2 className="w-3.5 h-3.5" /> Reply to your voice message</>)}
             </div>
           )}
 
-          {/* Voice response indicator (assistant) */}
-          {message.isVoiceResponse && (
-            <div className="flex items-center gap-2 text-xs mb-2 text-ai-bubble-link">
-              <Volume2 className="w-3 h-3" />
-              <span>Response to your voice message</span>
-            </div>
-          )}
+          <div className="text-[15px]">
+            {message.type === 'voice' && message.isProcessing && (
+              <div className={`flex items-center gap-2 text-sm ${isUser ? 'text-on-primary/80' : 'text-ai-bubble-link'}`}>
+                <Mic className="w-4 h-4 animate-pulse" />
+                <span>Processing voice message...</span>
+              </div>
+            )}
 
-          {/* Regular message content */}
-          {message.isImage ? (
-            <img
-              src={message.content}
-              alt="Generated"
-              className="w-full max-w-md mt-2 rounded-lg"
-              loading="lazy"
-            />
-          ) : (
-            <div className="wrap-break-word">
-              {/* With cards below, the reply's bullet list of the same
-                  listings (kept for other clients) is left out. */}
-              <MarkdownContent
-                content={
-                  !isUser && message.listings?.length
-                    ? message.content.split('\n').filter((line) => !line.startsWith('- **')).join('\n')
-                    : message.content
-                }
-              />
-            </div>
-          )}
+            {message.isImage ? (
+              <img src={message.content} alt="Generated" className="w-full max-w-md mt-1 rounded-lg" loading="lazy" />
+            ) : (
+              <div className="wrap-break-word">
+                {/* With cards below, the reply's bullet list of the same
+                    listings (kept for other clients) is left out. */}
+                <MarkdownContent
+                  content={
+                    !isUser && message.listings?.length
+                      ? message.content.split('\n').filter((line) => !line.startsWith('- **')).join('\n')
+                      : message.content
+                  }
+                />
+              </div>
+            )}
 
-          {/* Jobs / scholarships / events the bot found: open on their page */}
-          {!isUser && message.listings?.length > 0 && <ListingCards listings={message.listings} />}
+            {/* Jobs / scholarships / events the bot found: open on their page */}
+            {!isUser && message.listings?.length > 0 && <ListingCards listings={message.listings} />}
 
-          {/* Knowledge-base pages the answer came from (collapsed) */}
-          {!isUser && message.answered !== false && <SourceList sources={message.sources} />}
+            {/* Knowledge-base pages the answer came from (collapsed) */}
+            {!isUser && message.answered !== false && <SourceList sources={message.sources} />}
 
-          {/* Voice message metadata */}
-          {message.type === 'voice' && message.voiceMeta && (
-            <div className={`text-xs mt-2 ${isUser ? 'text-on-primary/70' : 'text-muted'}`}>
-              Duration: {message.voiceMeta.duration}s
-              {message.voiceMeta.transcriptionService && (
-                <span className="ml-2">
-                  • Service: {message.voiceMeta.transcriptionService}
-                </span>
-              )}
-            </div>
-          )}
-        </div>
-
-        {escalated && (
-          <div className="flex items-start gap-1.5 text-xs mt-2 px-2 py-1.5 rounded-lg bg-warning-bg text-warning border border-warning-border">
-            <Info className="w-3.5 h-3.5 mt-px shrink-0" />
-            <span>
-              I couldn&apos;t answer this — it has been sent to the university admin. You&apos;ll be
-              notified when they reply.
-            </span>
+            {message.type === 'voice' && message.voiceMeta && (
+              <div className={`text-xs mt-2 ${isUser ? 'text-on-primary/70' : 'text-muted'}`}>
+                Duration: {message.voiceMeta.duration}s
+                {message.voiceMeta.transcriptionService && (
+                  <span className="ml-2">• Service: {message.voiceMeta.transcriptionService}</span>
+                )}
+              </div>
+            )}
           </div>
-        )}
 
-        {promptComplaint && (
-          <div className="flex flex-wrap items-center gap-2 text-xs mt-2 px-2 py-1.5 rounded-lg bg-surface text-text border border-border-strong">
-            <FileWarning className="w-3.5 h-3.5 shrink-0 text-primary" />
-            <span className="flex-1 min-w-[160px]">Is this a complaint? Register it with the department.</span>
-            <button
-              type="button"
-              onClick={openComplaint}
-              className="px-2 py-1 rounded-md font-bold bg-primary hover:bg-primary-hover text-on-primary transition-colors focus-ring"
-            >
-              Register a complaint
-            </button>
-          </div>
-        )}
+          {escalated && (
+            <div className="flex items-start gap-1.5 text-sm mt-2.5 px-2.5 py-2 rounded-control bg-info-bg text-info border border-info-border">
+              <Info className="w-4 h-4 mt-0.5 shrink-0" />
+              <span>
+                I couldn&apos;t answer this, so it has gone to the university admin. Their answer will
+                appear here in this chat.
+              </span>
+            </div>
+          )}
 
-        {complaintPanel}
+          {disliked && !escalated && (
+            <div className="flex items-start gap-1.5 text-sm mt-2.5 px-2.5 py-2 rounded-control bg-info-bg text-info border border-info-border">
+              <Info className="w-4 h-4 mt-0.5 shrink-0" />
+              <span>Thanks. Your question has gone to the university admin; their answer will appear here in this chat.</span>
+            </div>
+          )}
 
-        {/* Timestamp + actions */}
-        <div className={`flex items-center gap-3 text-xs mt-2 ${isUser ? 'text-on-primary/70' : 'text-muted'}`}>
-          <span>{moment(message.timestamp).format('h:mm A')}</span>
-          <div className="ml-auto flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
-            {showComplaint && !promptComplaint && (
+          {promptComplaint && (
+            <div className="flex flex-wrap items-center gap-2 text-sm mt-2.5 px-2.5 py-2 rounded-control bg-surface-muted text-text border border-border">
+              <FileWarning className="w-4 h-4 shrink-0 text-nav-active-text" />
+              <span className="flex-1 min-w-[160px]">Is this a complaint? Register it with the department.</span>
               <button
                 type="button"
                 onClick={openComplaint}
-                disabled={!!complaintState}
-                className={`inline-flex items-center gap-1 rounded px-1 -mx-1 transition-colors disabled:cursor-default enabled:hover:underline focus-ring ${
-                  complaintState === 'filed' ? 'text-success' : 'text-muted'
-                }`}
-                title={
-                  complaintState === 'filed'
-                    ? 'A complaint was registered from this chat'
-                    : 'Send this problem to the right department as an official complaint'
-                }
+                className="h-8 px-3 rounded-control text-sm font-bold bg-primary hover:bg-primary-hover text-on-primary transition-colors focus-ring"
               >
-                {complaintState === 'filed' ? (
-                  <Check className="w-3.5 h-3.5" />
-                ) : (
-                  <FileWarning className="w-3.5 h-3.5" />
-                )}
-                {complaintState === 'filed' ? 'Complaint registered' : 'Register a complaint'}
+                Register a complaint
               </button>
-            )}
-            {showAsk && (
+            </div>
+          )}
+
+          {complaintPanel}
+        </div>
+
+        {/* Who / when, and actions on replies */}
+        <div className={`flex flex-wrap items-center gap-x-1 gap-y-0.5 mt-1 px-1 text-[11px] text-muted ${isUser ? 'justify-end' : ''}`}>
+          <span className="mr-1">
+            {isUser ? 'You' : fromAdmin ? 'University admin' : 'UniAssist'} · {moment(message.timestamp).format('h:mm A')}
+          </span>
+          {showRating && (
+            <span className="inline-flex items-center" role="group" aria-label="Was this helpful?">
               <button
                 type="button"
-                onClick={ask}
-                disabled={!!askStatus}
-                className={`inline-flex items-center gap-1 rounded px-1 -mx-1 transition-colors disabled:cursor-default enabled:hover:underline focus-ring ${
-                  askStatus === 'sent' ? 'text-success' : 'text-muted'
+                onClick={rateUp}
+                disabled={!!ratingPending || disliked}
+                aria-pressed={feedback === 'up'}
+                title="Helpful"
+                aria-label="Helpful"
+                className={`w-7 h-7 rounded-control inline-flex items-center justify-center transition-colors disabled:cursor-default focus-ring ${
+                  feedback === 'up' ? 'text-nav-active-text bg-nav-active-bg' : 'text-label enabled:hover:bg-nav-hover enabled:hover:text-heading'
                 }`}
-                title={
-                  askStatus === 'sent'
-                    ? 'The university admin has this question'
-                    : 'Send the question above to the university admin'
-                }
               >
-                {askStatus === 'sending' ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : askStatus === 'sent' ? (
-                  <Check className="w-3.5 h-3.5" />
-                ) : (
-                  <MessageCircleQuestion className="w-3.5 h-3.5" />
-                )}
-                {askStatus === 'sending' ? 'Sending…' : askStatus === 'sent' ? 'Sent to admin' : 'Ask an admin'}
+                <ThumbsUp className="w-3.5 h-3.5" fill={feedback === 'up' ? 'currentColor' : 'none'} />
               </button>
-            )}
-          </div>
+              <button
+                type="button"
+                onClick={rateDown}
+                disabled={!!ratingPending || disliked}
+                aria-pressed={feedback === 'down'}
+                title={disliked ? 'Sent to the university admin' : 'Not helpful: send this question to the university admin'}
+                aria-label="Not helpful"
+                className={`w-7 h-7 rounded-control inline-flex items-center justify-center transition-colors disabled:cursor-default focus-ring ${
+                  feedback === 'down' ? 'text-info bg-info-bg' : 'text-label enabled:hover:bg-nav-hover enabled:hover:text-heading'
+                }`}
+              >
+                <ThumbsDown className="w-3.5 h-3.5" fill={feedback === 'down' ? 'currentColor' : 'none'} />
+              </button>
+            </span>
+          )}
+          {showComplaint && !promptComplaint && (
+            <button
+              type="button"
+              onClick={openComplaint}
+              disabled={!!complaintState}
+              className={actionClass(complaintState === 'filed')}
+              title={
+                complaintState === 'filed'
+                  ? 'A complaint was registered from this chat'
+                  : 'Send this problem to the right department as an official complaint'
+              }
+            >
+              {complaintState === 'filed' ? <Check className="w-3.5 h-3.5" /> : <FileWarning className="w-3.5 h-3.5" />}
+              {complaintState === 'filed' ? 'Complaint registered' : 'Register a complaint'}
+            </button>
+          )}
         </div>
       </div>
-
-      {/* User Avatar */}
-      {isUser && (
-        <div className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 bg-nav-active-bg text-nav-active-text">
-          <User className="w-4 h-4" strokeWidth={2} />
-        </div>
-      )}
     </div>
   );
 };

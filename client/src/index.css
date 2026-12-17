@@ -136,6 +136,56 @@ html{
     }
 }
 
+/* ---------------------------------------------------------------------
+   Sidebar: one green highlight that slides to the active link. The
+   pseudo-element is tethered to the link with aria-current="page" (anchor
+   positioning); links sit above it. Without anchor positioning the active
+   link just gets the background itself.
+   --------------------------------------------------------------------- */
+.nav-slide{
+    position: relative;
+    isolation: isolate;
+}
+.nav-slide > a, .nav-slide > div{
+    position: relative;
+    z-index: 1;
+}
+.nav-slide [aria-current="page"]{
+    anchor-name: --nav-active;
+}
+.nav-slide::before{
+    content: "";
+    position: absolute;
+    position-anchor: --nav-active;
+    inset-block-start: anchor(top);
+    inset-block-end: anchor(bottom);
+    inset-inline-start: anchor(self-start);
+    inset-inline-end: anchor(self-end);
+    z-index: 0;
+    border-radius: var(--radius-control);
+    background: var(--sidebar-active-bg);
+    box-shadow: var(--sidebar-active-shadow);
+    @media (forced-colors: active){
+        background: Highlight;
+    }
+    @media (prefers-reduced-motion: no-preference){
+        transition: inset .25s cubic-bezier(.3, .7, .3, 1);
+    }
+}
+/* No active link in this list (e.g. on the chat page): no highlight. */
+.nav-slide:not(:has([aria-current="page"]))::before{
+    display: none;
+}
+@supports not (position-anchor: --nav-active){
+    .nav-slide::before{
+        content: none;
+    }
+    .nav-slide [aria-current="page"]{
+        background: var(--sidebar-active-bg);
+        box-shadow: var(--sidebar-active-shadow);
+    }
+}
+
 /* Smooth light / dark switch on the main surfaces */
 body, aside, header, main, nav, section, dialog, input, textarea, select{
     transition: background-color .2s, color .2s, border-color .2s;

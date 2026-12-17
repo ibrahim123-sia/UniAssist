@@ -70,6 +70,7 @@ const SOURCES = [
   { key: "", label: "All sources" },
   { key: "auto", label: "Auto-captured" },
   { key: "student", label: "Asked by student" },
+  { key: "disliked", label: "Disliked answer" },
 ];
 
 const askerLabel = (q) => {
@@ -108,6 +109,13 @@ const BotAnswer = ({ text }) => {
 
 // One cluster of similar questions: representative text, how often and by
 // how many people it was asked, and the individual questions on expand.
+// Why a question is here (badge on each question).
+const SOURCE_BADGES = {
+  student: { label: "Student", color: C.primary, title: "The student asked for an admin" },
+  auto: { label: "Auto", color: C.warning, title: "Captured automatically: the chatbot couldn't answer" },
+  disliked: { label: "Disliked", color: C.danger, title: "The student gave the chatbot's answer a thumbs-down" },
+};
+
 const QuestionGroup = ({ group, canAct, submitting, onAnswer, onDismiss }) => {
   const [open, setOpen] = useState(false);
   const count = group.count ?? group.ids?.length ?? 1;
@@ -117,6 +125,7 @@ const QuestionGroup = ({ group, canAct, submitting, onAnswer, onDismiss }) => {
   const chips = [
     { key: "student", label: "Student", n: sources.student, color: C.info, bg: C.infoBg },
     { key: "auto", label: "Auto", n: sources.auto, color: C.warning, bg: C.warningBg },
+    { key: "disliked", label: "Disliked", n: sources.disliked, color: C.danger, bg: C.dangerBg },
   ].filter((c) => c.n);
 
   return (
@@ -664,8 +673,7 @@ const Questions = () => {
             </li>
           )}
           {questions.map((q) => {
-            const fromStudent = q.source === "student";
-            const badgeColor = fromStudent ? C.primary : C.warning;
+            const badge = SOURCE_BADGES[q.source] || SOURCE_BADGES.auto;
             return (
               <li
                 key={q._id}
@@ -675,14 +683,10 @@ const Questions = () => {
                 <div className="flex flex-wrap items-center gap-2 text-xs" style={{ color: C.muted }}>
                   <span
                     className="px-2 py-0.5 rounded-full font-medium"
-                    style={{ backgroundColor: `${badgeColor}1A`, color: badgeColor }}
-                    title={
-                      fromStudent
-                        ? "The student asked for an admin with “Ask an admin”"
-                        : "Captured automatically: the chatbot couldn't answer"
-                    }
+                    style={{ backgroundColor: `${badge.color}1A`, color: badge.color }}
+                    title={badge.title}
                   >
-                    {fromStudent ? "Student" : "Auto"}
+                    {badge.label}
                   </span>
                   <span className="inline-flex items-center gap-1 min-w-0">
                     <User className="w-3.5 h-3.5 shrink-0" />

@@ -16,7 +16,6 @@ import adminListingReducer from "./slices/adminListingSlice";
 import adminQuestionReducer from "./slices/adminQuestionSlice";
 import adminHealthReducer from "./slices/adminHealthSlice";
 import listingReducer from "./slices/listingSlice";
-import questionReducer from "./slices/questionSlice";
 import adminSettingsReducer from "./slices/adminSettingsSlice";
 
 const appReducer = combineReducers({
@@ -38,7 +37,6 @@ const appReducer = combineReducers({
   adminHealth: adminHealthReducer,
   adminSettings: adminSettingsReducer,
   listing: listingReducer,
-  question: questionReducer,
 });
 
 // Logging out wipes every slice back to its initial state so nothing from

@@ -2,19 +2,11 @@ import React, { memo, useEffect, useRef, useState } from "react";
 import { useSelector } from "react-redux";
 import axios from "../../utils/axios";
 import toast from "react-hot-toast";
-import { Send, Mic, Book, Users, Building, Wallet, Sparkles } from "lucide-react";
+import { ArrowUp, Mic } from "lucide-react";
 import { ProgressLine } from "../../components/ProgressSteps";
 
 const MAX_PROMPT_CHARS = 4000;
 const TRANSCRIBE_TIMEOUT_MS = 90000;
-
-const SUGGESTED_TOPICS = [
-  { Icon: Wallet, text: "What is the fee structure for the Bachelor programs?" },
-  { Icon: Users, text: "What documents are required at the time of admission?" },
-  { Icon: Building, text: "Is MAJU recognized by H.E.C?" },
-  { Icon: Book, text: "In which areas MAJU offer degrees?" },
-  { Icon: Sparkles, text: "Does MAJU offer any scholarships?" },
-];
 
 // Convert blob to base64
 const blobToBase64 = (blob) =>
@@ -42,19 +34,20 @@ const isTimeout = (error) =>
   error?.name === "CanceledError";
 
 /**
- * The student chat input: text box, mode, voice recording/transcription and
- * the quick-start topics. All keystroke/recording state lives here, so typing
- * re-renders only this component — never the message list above it.
+ * The student chat input: text box, mode and voice recording/transcription.
+ * All keystroke/recording state lives here, so typing re-renders only this
+ * component — never the message list above it. (Starter questions are cards
+ * on the empty chat, in ChatPage.)
  *
  * onSend(text, mode) -> Promise<{ restore?: boolean }>: `restore` puts the
  * text back (the send failed and the user is still on that chat).
  * `busy`: this chat is waiting for a reply (Send disabled, reason shown).
  */
-const ChatComposer = ({ chatId, busy, showTopics, onSend }) => {
+const ChatComposer = ({ chatId, busy, onSend }) => {
   const token = useSelector((s) => s.auth.token);
 
   const [prompt, setPrompt] = useState("");
-  const [mode, setMode] = useState("text");
+  const [mode] = useState("text");
 
   // Voice recording states
   const [isRecording, setIsRecording] = useState(false);
@@ -347,132 +340,91 @@ const ChatComposer = ({ chatId, busy, showTopics, onSend }) => {
     : "Send message";
 
   return (
-    <>
-      {/* Suggested Topics */}
-      {showTopics && !isRecording && (
-        <div className="w-full max-w-4xl mx-auto px-4 md:px-6 mb-3">
-          <p className="text-xs font-semibold mb-2 text-label">Quick Start Topics:</p>
-          <div className="flex flex-wrap gap-1.5">
-            {SUGGESTED_TOPICS.map((topic) => {
-              const TopicIcon = topic.Icon;
-              const { text } = topic;
-              return (
-              <button
-                key={text}
-                type="button"
-                onClick={() => {
-                  setPrompt(text);
-                  if (text.includes("email")) setMode("email");
-                }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-colors flex-1 min-w-[45%] md:flex-initial md:min-w-0 bg-surface dark:bg-transparent hover:bg-nav-hover text-pill border border-border-strong focus-ring"
-              >
-                <TopicIcon className="w-4 h-4 text-label" strokeWidth={2} />
-                <span className="truncate text-xs">{text}</span>
-              </button>
-            );
-            })}
+    <div className="w-full max-w-3xl mx-auto px-4 md:px-6 pb-4 pt-1">
+      {isRecording ? (
+        <div className="flex items-center justify-between gap-3 p-2 pl-3 rounded-full border border-danger-border bg-surface shadow-panel">
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="relative flex w-3 h-3 shrink-0" aria-hidden="true">
+              <span className="absolute inset-0 rounded-full bg-danger opacity-60 motion-safe:animate-ping" />
+              <span className="relative w-3 h-3 rounded-full bg-danger" />
+            </span>
+            <span className="font-bold text-heading tabular-nums">{formatTime(recordingTime)}</span>
+            <span className="text-sm text-muted truncate">Recording… (up to 30 s)</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={cancelRecording}
+              className="h-10 px-4 text-sm font-semibold rounded-full text-label hover:bg-nav-hover transition-colors focus-ring"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={stopRecording}
+              className="h-10 px-4 rounded-full bg-primary hover:bg-primary-hover text-on-primary text-sm font-bold transition-colors focus-ring"
+            >
+              Stop &amp; transcribe
+            </button>
           </div>
         </div>
-      )}
-
-      <div className="w-full max-w-4xl mx-auto px-4 md:px-6">
-        {isRecording ? (
-          <div className="p-4 rounded-card border bg-surface border-border shadow-card">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-danger-bg border border-danger-border flex items-center justify-center animate-pulse">
-                  <Mic className="w-5 h-5 text-danger" strokeWidth={2} />
-                </div>
-                <div>
-                  <div className="text-xl font-bold text-heading tabular-nums">{formatTime(recordingTime)}</div>
-                  <div className="text-xs text-muted">Recording voice message...</div>
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={cancelRecording}
-                  className="px-4 py-2 text-sm font-semibold bg-surface border border-border-strong text-label rounded-control hover:bg-nav-hover transition-colors focus-ring"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={stopRecording}
-                  className="px-5 py-2 bg-primary hover:bg-primary-hover text-on-primary rounded-control text-sm font-bold transition-colors focus-ring"
-                >
-                  Stop &amp; Transcribe
-                </button>
-              </div>
-            </div>
-          </div>
-        ) : (
-          <form
-            onSubmit={handleSubmit}
-            className="p-1.5 rounded-card border bg-surface border-border shadow-card"
-          >
-            <div className="flex gap-1.5">
-              <div className="flex-1 relative">
-                <input
-                  value={prompt}
-                  onChange={(e) => setPrompt(e.target.value)}
-                  maxLength={MAX_PROMPT_CHARS}
-                  type="text"
-                  aria-label="Message"
-                  placeholder={mode === "email" ? "Write email content..." : "Type your query or record voice..."}
-                  className="w-full pl-3 pr-10 py-2 bg-input-bg outline-none text-text placeholder:text-placeholder text-[15px] rounded-control border border-input-border focus:border-primary focus:shadow-[var(--focus-ring)]"
-                  disabled={isProcessingVoice}
-                />
-                {!isProcessingVoice && (
-                  <button
-                    type="button"
-                    onClick={startRecording}
-                    disabled={!chatId}
-                    className="absolute right-1.5 top-1/2 transform -translate-y-1/2 p-1.5 rounded-md text-label hover:text-primary hover:bg-nav-hover transition-colors disabled:text-disabled-text disabled:cursor-not-allowed focus-ring"
-                    title="Record voice message"
-                    aria-label="Record voice message"
-                  >
-                    <Mic className="w-4 h-4" strokeWidth={2} />
-                  </button>
-                )}
-              </div>
-
+      ) : (
+        <form onSubmit={handleSubmit}>
+          <div className="flex items-center gap-1.5 p-1.5 pl-4 rounded-full border border-border bg-surface shadow-panel transition-[border-color,box-shadow] focus-within:border-primary focus-within:shadow-[var(--focus-ring)]">
+            <input
+              value={prompt}
+              onChange={(e) => setPrompt(e.target.value)}
+              maxLength={MAX_PROMPT_CHARS}
+              type="text"
+              aria-label="Message"
+              enterKeyHint="send"
+              placeholder={mode === "email" ? "Write email content…" : "Ask anything, or use the mic…"}
+              className="flex-1 min-w-0 h-10 bg-transparent outline-none text-text placeholder:text-placeholder text-[15px]"
+              disabled={isProcessingVoice}
+            />
+            {!isProcessingVoice && (
               <button
-                type="submit"
-                disabled={sendBlocked}
-                aria-label={sendTitle}
-                title={sendTitle}
-                className={`px-3.5 py-2 rounded-control transition-colors shrink-0 flex items-center justify-center focus-ring ${
-                  sendBlocked
-                    ? "bg-disabled-bg text-disabled-text cursor-not-allowed"
-                    : "bg-primary hover:bg-primary-hover text-on-primary"
-                }`}
+                type="button"
+                onClick={startRecording}
+                disabled={!chatId}
+                className="w-10 h-10 shrink-0 rounded-full flex items-center justify-center text-label hover:text-heading hover:bg-nav-hover transition-colors disabled:text-disabled-text disabled:cursor-not-allowed focus-ring"
+                title="Record a voice question"
+                aria-label="Record a voice question"
               >
-                {busy ? (
-                  <div className="w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full animate-spin"></div>
-                ) : (
-                  <Send className="w-3.5 h-3.5" strokeWidth={2} />
-                )}
+                <Mic className="w-5 h-5" strokeWidth={2} />
               </button>
-            </div>
-
-            <div className="flex items-center gap-1 mt-1.5 px-1 min-h-4">
-              {isProcessingVoice ? (
-                <ProgressLine label="Transcribing your voice…" startedAt={transcribingSince} className="text-[11px]" />
+            )}
+            <button
+              type="submit"
+              disabled={sendBlocked}
+              aria-label={sendTitle}
+              title={sendTitle}
+              className={`w-10 h-10 rounded-full shrink-0 flex items-center justify-center transition-colors focus-ring ${
+                sendBlocked
+                  ? "bg-disabled-bg text-disabled-text cursor-not-allowed"
+                  : "bg-primary hover:bg-primary-hover text-on-primary"
+              }`}
+            >
+              {busy ? (
+                <span className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" aria-hidden="true" />
               ) : (
-                <>
-                  <div className={`w-1.5 h-1.5 rounded-full ${mode === "email" ? "bg-primary" : "bg-accent"}`}></div>
-                  <span className="text-[10px] text-muted">
-                    {mode === "email" ? "Email Mode" : "Chat Mode"}
-                    {busy && " · UniAssist is replying — you can send your next message when it's done"}
-                  </span>
-                </>
+                <ArrowUp className="w-5 h-5" strokeWidth={2.4} aria-hidden="true" />
               )}
-            </div>
-          </form>
-        )}
-      </div>
-    </>
+            </button>
+          </div>
+
+          <div className="mt-2 min-h-4 flex justify-center text-center text-[11px] text-muted">
+            {isProcessingVoice ? (
+              <ProgressLine label="Transcribing your voice…" startedAt={transcribingSince} className="text-[11px]" />
+            ) : busy ? (
+              "UniAssist is replying. You can send your next message when it's done."
+            ) : (
+              "UniAssist can make mistakes. Check important details with the university."
+            )}
+          </div>
+        </form>
+      )}
+    </div>
   );
 };
 

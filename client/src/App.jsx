@@ -17,7 +17,6 @@ import IssueDetail from "./student/pages/IssueDetail";
 import Scholarship from "./student/pages/Scholarship";
 import CareerProfile from "./student/pages/CareerProfile";
 import MyApplications from "./student/pages/MyApplications";
-import MyQuestions from "./student/pages/MyQuestions";
 import Profile from "./profile/Profile";
 import { fetchUser, setLoadingUser } from "./redux/slices/authSlice";
 import { fetchUsersChats } from "./redux/slices/chatSlice";
@@ -150,11 +149,6 @@ const App = () => {
           <Route path="applications" element={
             <ProtectedRoute roles={["student"]}>
               <MyApplications />
-            </ProtectedRoute>
-          } />
-          <Route path="questions" element={
-            <ProtectedRoute roles={["student"]}>
-              <MyQuestions />
             </ProtectedRoute>
           } />
           <Route path="issues" element={

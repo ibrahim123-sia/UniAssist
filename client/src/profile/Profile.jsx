@@ -10,9 +10,11 @@ import {
   Eye,
   EyeOff,
   Save,
+  UserRound,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { updateProfile, changePassword } from "../redux/slices/authSlice";
+import PageHeader from "../components/PageHeader";
 
 const SERVER_URL = import.meta.env.VITE_SERVER_URL || "http://localhost:3000";
 
@@ -129,13 +131,12 @@ const Profile = () => {
 
   return (
     <div className="h-full overflow-y-auto bg-bg text-text">
-      <div className="max-w-3xl mx-auto p-6 md:p-8 space-y-6">
-        <header>
-          <h1 className="text-2xl font-extrabold tracking-tight text-heading">Your profile</h1>
-          <p className="text-sm mt-1 text-muted">
-            Manage your photo, display name, and password.
-          </p>
-        </header>
+      <div className="max-w-3xl mx-auto p-4 md:p-6 space-y-6">
+        <PageHeader
+          icon={UserRound}
+          title="Your profile"
+          description="Your photo, display name and password."
+        />
 
         {/* Profile card */}
         <form

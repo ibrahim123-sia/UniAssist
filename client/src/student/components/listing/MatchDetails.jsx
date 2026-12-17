@@ -1,6 +1,6 @@
 import React from "react";
 import { Link } from "react-router-dom";
-import { Check, X, Sparkles, Lightbulb } from "lucide-react";
+import { Check, Sparkles, Lightbulb, TrendingUp } from "lucide-react";
 import { MatchBadge, EligibilityChip } from "./MatchBadge";
 
 // "Why this matches you" box in a listing's detail view: the reasons, what's
@@ -38,17 +38,20 @@ const MatchDetails = ({ listing }) => {
         </ul>
       )}
       {match.missing?.length > 0 && (
-        <ul className="space-y-1">
-          {match.missing.map((r) => (
-            <li key={r} className="text-sm flex items-start gap-2 text-text">
-              <X className="w-4 h-4 mt-0.5 shrink-0 text-danger" /> {r}
-            </li>
-          ))}
-        </ul>
+        <div>
+          <p className="text-xs font-semibold text-muted mb-1">To get closer</p>
+          <ul className="space-y-1">
+            {match.missing.map((r) => (
+              <li key={r} className="text-sm flex items-start gap-2 text-text">
+                <TrendingUp className="w-4 h-4 mt-0.5 shrink-0 text-warning" /> {r}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       {listing.skills?.length > 0 && listing.kind !== "event" && (
         <div>
-          <p className="text-xs text-muted mb-1">Skills this asks for</p>
+          <p className="text-xs text-muted mb-1">Skills this asks for <span className="text-warning">(dashed = not in your profile yet)</span></p>
           <div className="flex flex-wrap gap-1.5">
             {listing.skills.map((s) => {
               const missing = match.missingSkills?.includes(s);
@@ -56,9 +59,9 @@ const MatchDetails = ({ listing }) => {
                 <span
                   key={s}
                   className={`px-2 py-0.5 rounded-full border text-xs ${
-                    missing ? "border-danger-border text-danger bg-danger-bg" : "border-border-strong text-pill bg-surface"
+                    missing ? "border-dashed border-warning-border text-warning bg-warning-bg" : "border-border-strong text-pill bg-surface"
                   }`}
-                  title={missing ? "You haven't listed this skill yet" : undefined}
+                  title={missing ? "Not in your profile yet: worth learning" : undefined}
                 >
                   {s}
                 </span>
