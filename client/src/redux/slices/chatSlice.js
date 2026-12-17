@@ -120,10 +120,6 @@ const chatSlice = createSlice({
     setSelectedChat(state, action) {
       state.selectedChat = action.payload;
     },
-    resetChat(state) {
-      state.chats = [];
-      state.selectedChat = null;
-    },
     // Merge fields into one stored message (e.g. the student's thumbs up/down).
     patchMessage(state, action) {
       const { chatId, index, patch } = action.payload;
@@ -186,5 +182,5 @@ const chatSlice = createSlice({
   },
 });
 
-export const { setSelectedChat, resetChat, appendMessages, patchMessage } = chatSlice.actions;
+export const { setSelectedChat, appendMessages, patchMessage } = chatSlice.actions;
 export default chatSlice.reducer;

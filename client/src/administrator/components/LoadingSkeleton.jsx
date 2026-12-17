@@ -1,7 +1,7 @@
 import React from "react";
 import { C } from "../../theme/palette";
 
-export const SkeletonRow = ({ cols = 4 }) => {
+const SkeletonRow = ({ cols = 4 }) => {
   return (
     <tr>
       {Array.from({ length: cols }).map((_, i) => (

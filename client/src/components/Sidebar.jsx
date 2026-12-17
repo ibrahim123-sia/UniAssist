@@ -8,7 +8,7 @@ import {
   setSelectedChat,
   MAX_CHAT_NAME,
 } from "../redux/slices/chatSlice";
-import { setTheme } from "../redux/slices/themeSlice";
+import { toggleTheme } from "../redux/slices/themeSlice";
 import { logoutUser } from "../redux/slices/authSlice";
 import { Link } from "react-router-dom";
 import {
@@ -440,7 +440,7 @@ const Sidebar = ({ isMenuOpen, setIsMenuOpen }) => {
           user={user}
           subtitle={isStaff ? user?.staffTitle || "Staff" : isAdmin ? "Administrator" : user?.email || "Student"}
           isDark={isDark}
-          onToggleDark={() => dispatch(setTheme(isDark ? "light" : "dark"))}
+          onToggleDark={() => dispatch(toggleTheme())}
           onLogout={handleLogout}
         />
       </aside>

@@ -18,7 +18,7 @@ const validateResetEmail = (email) => {
   return { isValid: false, error: "Invalid email format" };
 };
 
-export const EMAIL_NOT_CONFIGURED_MESSAGE =
+const EMAIL_NOT_CONFIGURED_MESSAGE =
   "Email service is not configured yet. Please contact the university administrator.";
 
 // 503 from register / resend / forgot-password: the university email

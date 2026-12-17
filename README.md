@@ -17,13 +17,13 @@ A Retrieval-Augmented Generation chatbot with voice and Roman-Urdu support, an i
 ![ChromaDB](https://img.shields.io/badge/Vector_DB-ChromaDB-FF6F61)
 ![Expo](https://img.shields.io/badge/Mobile-Expo_/_React_Native-000020?logo=expo&logoColor=white)
 ![Cloudflare](https://img.shields.io/badge/Deploy-Cloudflare-F38020?logo=cloudflare&logoColor=white)
-[![License: MIT](https://img.shields.io/badge/License-MIT-3B63E8.svg)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-1C875A.svg)](LICENSE)
 
 [Features](#-features) · [Screenshots](#-screenshots) · [Tech stack](#-tech-stack) · [Getting started](#-getting-started) · [Deploy](#-deploying-to-cloudflare) · [Structure](#-project-structure)
 
 <br />
 
-<img src=".github/assets/preview.png" alt="UniAssist in Day Desk (light) and Night Desk (dark)" width="100%" />
+<img src=".github/assets/preview.png" alt="UniAssist in Emerald (light) and Night Emerald (dark)" width="100%" />
 
 </div>
 
@@ -74,17 +74,17 @@ UniAssist puts every routine student interaction with the university behind one 
 - **Vector knowledge-base manager**: browse, search, add, edit, and delete chunks, and upload PDF/DOCX/TXT documents that are auto-split, embedded, and indexed into ChromaDB — all secured behind admin-only JWT auth.
 - **Import from website**: paste a university URL and import a single page or crawl the whole site (with a page limit) straight into the chatbot's knowledge base, with live progress and a per-source list to re-import or remove.
 - **Jobs, scholarships & events from a link**: paste a job, scholarship or event page; it is scraped (LLM extraction, with an HTML / schema.org fallback) into an editable draft that the admin reviews and publishes for students. All three can also be added manually; events carry a date, time, venue, registration link and poster.
-- **Unanswered questions (human in the loop)**: questions the chatbot can't answer, and questions students send with "Ask an admin", land in an admin tab. The admin's reply notifies the student and can be added to the knowledge base so the bot answers it next time. Similar questions (English or Roman Urdu) are grouped so one answer can go to everyone who asked.
+- **Unanswered questions (human in the loop)**: questions the chatbot can't answer, and replies students mark 👎, land in the admin's Chatbot review tab. The admin's answer is added to the student's chat, notifies them and can be added to the knowledge base so the bot answers it next time. Similar questions (English or Roman Urdu) are grouped so one answer can go to everyone who asked.
 - **System health**: one page showing the status of the server, MongoDB, the AI service, each LLM provider, the knowledge base and email.
 - User management (view/update/block), staff account provisioning, and department CRUD.
 - Audit logs, login-event history, and full chat-log inspection.
 
 ### 🎓 Student Extras
-- **Jobs** and **Scholarships** published by the admin (deadline-aware, searchable), **Events** (upcoming / past) published by the admin, **My Questions** to follow up on questions sent to the admin, and profile management with avatar upload.
+- **Jobs** and **Scholarships** published by the admin (deadline-aware, searchable), **Events** (upcoming / past) published by the admin, 👍 / 👎 on every chatbot reply, and profile management with avatar upload.
 - OTP email verification and password reset flows.
 
 ### 🎨 Design
-- Two themes from one set of design tokens: **Day Desk** (light, the default) and **Night Desk** (dark), with the same primary blue in both and the Manrope typeface.
+- Two themes from one set of design tokens: **Emerald** (light, the default) and **Night Emerald** (dark), with the same brand green (#1C875A) in both and the Manrope typeface.
 - All colors live in [`client/src/theme/tokens.css`](client/src/theme/tokens.css); the mobile app mirrors them in [`mobile/src/theme/palette.ts`](mobile/src/theme/palette.ts).
 
 ### 📱 Mobile App
@@ -95,13 +95,13 @@ UniAssist puts every routine student interaction with the university behind one 
 | Role | Signs in on | What they can do |
 | --- | --- | --- |
 | **Guest** | Web | Chat with the assistant (text only); history kept for the session |
-| **Student** | Web + mobile | Chat with voice and email drafts, raise and track issues, register complaints from chat, ask an admin, browse jobs, scholarships and events |
+| **Student** | Web + mobile | Chat with voice and email drafts, raise and track issues, register complaints from chat, rate replies (👎 sends the question to the admin), browse jobs, scholarships and events |
 | **Staff** | Web | Department dashboard, triage and reply to their department's issues, assign tickets, update status |
 | **Admin** | Web | Users, staff and departments, knowledge base, website import, listings, unanswered questions, logs, health and email settings |
 
 ## 📸 Screenshots
 
-| Day Desk (light) | Night Desk (dark) |
+| Emerald (light) | Night Emerald (dark) |
 | :---: | :---: |
 | <img src=".github/assets/guest-light.png" alt="Guest chat — light" /> | <img src=".github/assets/guest-dark.png" alt="Guest chat — dark" /> |
 | Guest chat | Guest chat |
@@ -398,7 +398,7 @@ UniAssist/
 │       ├── staff/          # Department portal (dashboard, issue triage)
 │       ├── administrator/  # Admin dashboard, users, data (KB), logs
 │       ├── profile/        # Profile management
-│       ├── theme/          # Design tokens (Day Desk / Night Desk)
+│       ├── theme/          # Design tokens (Emerald / Night Emerald)
 │       └── redux/          # Redux Toolkit store & slices
 ├── server/                 # Node/Express + MongoDB API (port 3000)
 │   ├── controllers/        # chat, guest, message, user, admin, issue, ...

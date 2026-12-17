@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-export const SEARCH_DEBOUNCE_MS = 300;
+const SEARCH_DEBOUNCE_MS = 300;
 
 // `input` drives the text box; `search` is what queries should use and only
 // changes once typing pauses. `onCommit` runs in the same timer tick as that

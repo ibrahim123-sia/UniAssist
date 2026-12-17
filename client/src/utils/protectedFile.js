@@ -5,7 +5,7 @@ import axios from "./axios";
 // Authorization header, so they can't be a plain <img src> or <a href>: they
 // are fetched as a blob and shown through an object URL.
 
-export const fetchFileBlobUrl = async (url, token) => {
+const fetchFileBlobUrl = async (url, token) => {
   const { data } = await axios.get(url, { headers: { Authorization: token }, responseType: "blob" });
   return URL.createObjectURL(data);
 };

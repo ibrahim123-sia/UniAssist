@@ -12,20 +12,15 @@
     <title>UniAssist</title>
     <!-- Apply the saved light/dark choice before React renders so the page
          never flashes the wrong colours. The platform theme is Emerald Green
-         Deep (palettes.css) in light mode and Night Emerald in dark. -->
+         Deep (tokens.css) in light mode and Night Emerald in dark. -->
     <script>
       (function () {
         var root = document.documentElement;
         var t = "light";
         try {
           if (localStorage.getItem("uniassist-theme") === "dark") t = "dark";
-          // Palettes were removed: drop any colour picked earlier.
-          localStorage.removeItem("uniassist-palette");
-          localStorage.removeItem("uniassist-custom-color");
-          localStorage.removeItem("uniassist-custom-vars");
         } catch (e) {}
         root.setAttribute("data-theme", t);
-        root.setAttribute("data-palette", "emerald");
         var m = document.querySelector('meta[name="theme-color"]');
         if (m) m.setAttribute("content", t === "dark" ? "#0A1512" : "#E8F1F0");
       })();

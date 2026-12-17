@@ -6,7 +6,7 @@ import toast from "react-hot-toast";
 import BrandMark from "../BrandMark";
 import NotificationBell from "../NotificationBell";
 import UserMenu from "../UserMenu";
-import { setTheme } from "../../redux/slices/themeSlice";
+import { toggleTheme } from "../../redux/slices/themeSlice";
 import { logoutUser } from "../../redux/slices/authSlice";
 import { fetchDeptStats } from "../../redux/slices/issueSlice";
 
@@ -88,7 +88,7 @@ const StaffTopBar = () => {
           user={user}
           subtitle={user?.staffTitle || "Staff"}
           isDark={isDark}
-          onToggleDark={() => dispatch(setTheme(isDark ? "light" : "dark"))}
+          onToggleDark={() => dispatch(toggleTheme())}
           onLogout={logout}
         />
       </div>

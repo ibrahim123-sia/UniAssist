@@ -73,7 +73,7 @@ export const alpha = (color, percent) =>
 const CHART_VARS = ["--chart-1", "--chart-2", "--chart-3", "--chart-4", "--chart-5", "--chart-6"];
 
 /** Reads CSS variables as resolved colors (for SVG attributes / Recharts). */
-export const readCssVars = (names) => {
+const readCssVars = (names) => {
   const styles = getComputedStyle(document.documentElement);
   return names.map((n) => styles.getPropertyValue(n).trim());
 };
@@ -84,7 +84,7 @@ export const readCssVars = (names) => {
  * names (without "--") to get them too, e.g. useChartColors("border", "text-muted").
  */
 export const useChartColors = (...extra) => {
-  // Mode and light palette together decide the CSS variables.
+  // The CSS variables change with the light/dark mode.
   const theme = useSelector((s) => s.theme.theme);
   const key = extra.join(",");
   return useMemo(() => {

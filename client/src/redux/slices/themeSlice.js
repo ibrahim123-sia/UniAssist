@@ -1,8 +1,8 @@
 import { createSlice } from "@reduxjs/toolkit";
 
-// The platform has one theme, Emerald Green Deep (palettes.css), in light
-// mode and Night Emerald (tokens.css) in dark mode; only light/dark is a
-// choice. index.html sets data-theme / data-palette before React loads.
+// The platform has one theme (tokens.css): Emerald Green Deep in light mode
+// and Night Emerald in dark mode; only light/dark is a choice. index.html
+// sets data-theme before React loads.
 const STORAGE_KEY = "uniassist-theme";
 const LIGHT_BG = "#E8F1F0";
 const DARK_BG = "#0A1512";
@@ -32,10 +32,6 @@ const themeSlice = createSlice({
   name: "theme",
   initialState: { theme: readInitial() },
   reducers: {
-    setTheme(state, action) {
-      state.theme = action.payload === "dark" ? "dark" : "light";
-      apply(state.theme);
-    },
     toggleTheme(state) {
       state.theme = state.theme === "light" ? "dark" : "light";
       apply(state.theme);
@@ -43,5 +39,5 @@ const themeSlice = createSlice({
   },
 });
 
-export const { setTheme, toggleTheme } = themeSlice.actions;
+export const { toggleTheme } = themeSlice.actions;
 export default themeSlice.reducer;

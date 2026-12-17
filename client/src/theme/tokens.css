@@ -1,22 +1,19 @@
 /* =====================================================================
-   UniAssist design tokens — "Day Desk" (light base) / "Night Emerald" (dark).
-   The default light theme, Emerald Green Deep, lives in palettes.css.
+   UniAssist design tokens: Emerald Green Deep (light, :root) and
+   Night Emerald (dark, [data-theme="dark"]).
 
    Every color in the app comes from here. Components use the Tailwind
    names mapped in the @theme block below (bg-surface, text-muted,
    border-border, bg-primary, text-success ...) or, for inline styles,
    the var() strings in src/theme/palette.js.
 
-   The platform's light theme, Emerald Green Deep, lives in palettes.css and
-   overrides these :root values via <html data-palette="emerald">.
-
    Adding a token:
-     1. Add it to :root (light) AND [data-theme="dark"] below, AND to the
-        Emerald block in palettes.css.
+     1. Add it to :root (light) AND [data-theme="dark"] below, and to
+        mobile/src/theme/palette.ts so the app matches.
      2. If components need it as a Tailwind class, map it in @theme inline
         as --color-<name>: var(--<name>);
      3. If inline styles need it, add it to C in src/theme/palette.js.
-   Don't invent a new hue — mix the closest token toward --bg (lighter)
+   Don't invent a new hue: mix the closest token toward --bg (lighter)
    or --text (darker).
    ===================================================================== */
 
@@ -24,101 +21,101 @@
   color-scheme: light;
 
   /* Core */
-  --bg: #EEF1FB;
+  --bg: #E8F1F0;
   --surface: #FFFFFF;
   --surface-2: #FFFFFF;
-  --border: #E3E7F2;
-  --border-strong: #D9DEEC;
-  --input-bg: #F5F7FC;
-  --input-border: #DCE2EF;
-  --text: #0B1230;
-  --text-heading: #0B1230;
-  --text-muted: #5B6584;
-  --text-label: #3A4466;
-  --text-pill: #3A4466;
-  --placeholder: #8A93AD;
-  --primary: #3B63E8;
-  --primary-hover: #2A4BC4;
+  --border: #CBDBDA;
+  --border-strong: #C0D0CF;
+  --input-bg: #F0F6F5;
+  --input-border: #C2D2D1;
+  --text: #122027;
+  --text-heading: #122027;
+  --text-muted: #50656E;
+  --text-label: #32444C;
+  --text-pill: #32444C;
+  --placeholder: #7B8C92;
+  --primary: #1C875A;
+  --primary-hover: #18714C;
   --on-primary: #FFFFFF;
-  --link: #3B63E8;
-  --link-hover: #2A4BC4;
-  --ai-bubble: #EEF2FF;
-  --ai-bubble-text: #0B1230;
-  --accent: #10B3A3;
-  --accent-strong: #0F8F84;
-  --accent-soft: #E7F7F5;
+  --link: #197A52;
+  --link-hover: #145F3F;
+  --ai-bubble: #E4F1EB;
+  --ai-bubble-text: #122027;
+  --accent: #3791BE;
+  --accent-strong: #2D769A;
+  --accent-soft: #EBF4F9;
 
   /* Added: subtle filled block inside a card (code blocks, quoted text,
      skeletons). Light = --input-bg, dark = --nav-hover. */
-  --surface-muted: #F5F7FC;
+  --surface-muted: #F0F6F5;
   /* Added: links inside the AI bubble. --link on --ai-bubble is under
      4.5:1 in light, so it is mixed toward --text (= --primary-700). */
-  --ai-bubble-link: #223C9E;
+  --ai-bubble-link: #145F3F;
   /* Added: feature-list icon box on Register/Login. */
-  --icon-box: #EEF2FF;
+  --icon-box: #E4F1EB;
 
   /* Primary scale (same in both modes) */
-  --primary-50: #EEF2FF;
-  --primary-100: #DCE5FF;
-  --primary-200: #BCCBFD;
-  --primary-300: #93AAFA;
-  --primary-400: #6886F2;
-  --primary-500: #3B63E8;
-  --primary-600: #2A4BC4;
-  --primary-700: #223C9E;
-  --primary-800: #1D3380;
-  --primary-900: #1A2C66;
+  --primary-50: #E4F1EB;
+  --primary-100: #CDE5DB;
+  --primary-200: #A4CFBD;
+  --primary-300: #77B79C;
+  --primary-400: #57A685;
+  --primary-500: #1C875A;
+  --primary-600: #18714C;
+  --primary-700: #145F3F;
+  --primary-800: #104E34;
+  --primary-900: #0D412B;
 
   /* Layout surfaces */
-  --sidebar-bg: #F3F6FE;
+  --sidebar-bg: #F1F8F5;
   /* Added: the selected sidebar link is a solid primary pill, so the
      palette shows at a glance. */
-  --sidebar-active-bg: #3B63E8;
+  --sidebar-active-bg: #1C875A;
   --sidebar-active-text: #FFFFFF;
-  --sidebar-active-shadow: 0 6px 16px rgba(59, 99, 232, 0.28);
+  --sidebar-active-shadow: 0 6px 16px rgba(28, 135, 90, 0.35);
   /* Added: dashboard welcome banner gradient and the text colour on it. */
-  --hero-from: #3B63E8;
-  --hero-to: #223C9E;
+  --hero-from: #1C875A;
+  --hero-to: #1B8373;
   --on-hero: #FFFFFF;
-  --sidebar-border: #E3E7F2;
-  --nav-hover: #E9EEFC;
-  --nav-active-bg: #EEF2FF;
-  --nav-active-text: #3B63E8;
-  --table-header-bg: #F5F7FC;
-  --row-hover: #F8F9FD;
-  --overlay: rgba(11, 18, 48, 0.45);
+  --sidebar-border: #BDD4D0;
+  --nav-hover: #E6F2ED;
+  --nav-active-bg: #E4F1EB;
+  --nav-active-text: #197A52;
+  --table-header-bg: #F0F6F5;
+  --row-hover: #F8FBFA;
+  --overlay: rgba(18, 32, 39, 0.45);
 
   /* Status: text / bg / border */
-  --success: #0F7A43;
-  --success-bg: #E6F6EC;
-  --success-border: #BDE5CB;
+  --success: #497912;
+  --success-bg: #EDF3E7;
+  --success-border: #C6D7B3;
   --warning: #9A5B00;
   --warning-bg: #FFF4DE;
   --warning-border: #F5D9A3;
   --danger: #C2293A;
   --danger-bg: #FDECEE;
   --danger-border: #F5C2C9;
-  --info: #3B63E8;
-  --info-bg: #EEF2FF;
-  --info-border: #BCCBFD;
+  --info: #197A52;
+  --info-bg: #E4F1EB;
+  --info-border: #A4CFBD;
 
   /* States */
-  --focus-ring: 0 0 0 3px rgba(59, 99, 232, 0.25);
-  --disabled-bg: #E9ECF4;
-  --disabled-text: #A3ABC2;
+  --focus-ring: 0 0 0 3px rgba(28, 135, 90, 0.28);
+  --disabled-bg: #D7E4E3;
+  --disabled-text: #94A4A9;
 
   /* Charts, in order */
-  --chart-1: #3B63E8;
-  --chart-2: #10B3A3;
-  --chart-3: #F59E0B;
-  --chart-4: #E5487D;
-  --chart-5: #8B5CF6;
-  --chart-6: #64748B;
+  --chart-1: #1C875A;
+  --chart-2: #3791BE;
+  --chart-3: #2A78D6;
+  --chart-4: #EDA100;
+  --chart-5: #6250D6;
+  --chart-6: #E34948;
 
   /* Shadows */
   /* Shadows carry a little of the primary, so cards pick up the palette. */
-  --shadow-sm: 0 1px 2px rgba(11, 18, 48, 0.05), 0 4px 10px rgba(59, 99, 232, 0.06), 0 14px 32px rgba(59, 99, 232, 0.1);
-  --shadow-lg: 0 2px 4px rgba(11, 18, 48, 0.06), 0 10px 22px rgba(59, 99, 232, 0.1), 0 24px 56px rgba(59, 99, 232, 0.16);
+  --shadow-sm: 0 1px 2px rgba(18, 32, 39, 0.05), 0 4px 10px rgba(28, 135, 90, 0.06), 0 14px 32px rgba(28, 135, 90, 0.1);
+  --shadow-lg: 0 2px 4px rgba(18, 32, 39, 0.06), 0 10px 22px rgba(28, 135, 90, 0.1), 0 24px 56px rgba(28, 135, 90, 0.16);
 }
 
 [data-theme="dark"] {

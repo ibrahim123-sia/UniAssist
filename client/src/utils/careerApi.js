@@ -45,9 +45,6 @@ export const setSaved = (token, id, saved) =>
 export const getListing = (token, id) =>
   run(() => axios.get(`/api/listings/${id}`, auth(token)), "Failed to load");
 
-export const getRecommended = (token, kind, limit = 4) =>
-  run(() => axios.get(`/api/listings/recommended?kind=${kind}&limit=${limit}`, auth(token)), "Failed to load recommendations");
-
 export const getMsPlan = (token) =>
   run(() => axios.get("/api/listings/ms-plan", auth(token)), "Failed to load your plan");
 
