@@ -4,15 +4,11 @@ import { Link } from "react-router-dom";
 import {
   Users,
   GraduationCap,
-  Shield,
   Building2,
-  AlertCircle,
   CheckCircle2,
   MessageSquare,
   Flag,
   UserX,
-  MessageCircleQuestion,
-  AlarmClock,
   MailWarning,
 } from "lucide-react";
 import {
@@ -109,7 +105,7 @@ const Dashboard = () => {
           <div className="flex flex-wrap gap-3">
             {[
               { label: "Open issues", value: open, to: "/admin/query" },
-              { label: "Unanswered questions", value: stats?.openQuestions ?? 0, to: "/admin/questions" },
+              { label: "For chatbot review", value: stats?.openQuestions ?? 0, to: "/admin/questions" },
               { label: "Past SLA", value: escalatedOpen, to: "/admin/query?escalated=true" },
             ].map((item) => (
               <Link
@@ -126,35 +122,16 @@ const Dashboard = () => {
         </div>
       </section>
 
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
-        <Link to="/admin/questions" className="block rounded-card focus-ring" title="Review unanswered questions">
-          <StatCard
-            icon={MessageCircleQuestion}
-            label="Open Questions"
-            value={stats?.openQuestions ?? 0}
-            hint="Unanswered by the chatbot"
-            accent={C.warning}
-            loading={loading && !stats}
-          />
-        </Link>
+      {/* Open issues, chatbot review and past-SLA are the banner's shortcuts above. */}
+      <section className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3 sm:gap-4">
         <StatCard icon={GraduationCap} label="Students" value={u.students ?? 0} accent={C.primary} loading={loading && !stats} />
         <StatCard icon={Users} label="Staff" value={u.staff ?? 0} accent={C.accentStrong} loading={loading && !stats} />
-        <StatCard icon={Shield} label="Admins" value={u.admins ?? 0} accent={C.primary} loading={loading && !stats} />
         <StatCard icon={Building2} label="Departments" value={`${d.active ?? 0} / ${d.total ?? 0}`} hint="active / total" accent={C.accentStrong} loading={loading && !stats} />
-        <StatCard icon={AlertCircle} label="Open Issues" value={open} accent={C.warning} loading={loading && !stats} />
-        <Link to="/admin/query?escalated=true" className="block rounded-card focus-ring" title="Review escalated issues">
-          <StatCard
-            icon={AlarmClock}
-            label="Escalated"
-            value={escalatedOpen}
-            hint="Open past their SLA"
-            accent={escalatedOpen > 0 ? C.danger : C.success}
-            loading={loading && !stats}
-          />
+        <StatCard icon={CheckCircle2} label="Resolved issues" value={resolved} accent={C.success} loading={loading && !stats} />
+        <StatCard icon={MessageSquare} label="Chats" value={ch.total ?? 0} accent={C.primary} loading={loading && !stats} />
+        <Link to="/admin/users" className="block rounded-card focus-ring" title="Open students">
+          <StatCard icon={Flag} label="Flagged students" value={u.flagged ?? 0} hint={u.blocked ? `${u.blocked} blocked` : null} accent={C.danger} loading={loading && !stats} />
         </Link>
-        <StatCard icon={CheckCircle2} label="Resolved Issues" value={resolved} accent={C.success} loading={loading && !stats} />
-        <StatCard icon={MessageSquare} label="Total Chats" value={ch.total ?? 0} accent={C.primary} loading={loading && !stats} />
-        <StatCard icon={Flag} label="Flagged Students" value={u.flagged ?? 0} hint={u.blocked ? `${u.blocked} blocked` : null} accent={C.danger} loading={loading && !stats} />
       </section>
 
       <section className="grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -170,6 +147,13 @@ const Dashboard = () => {
               Total this week: {i.last7d?.reduce((a, b) => a + b.count, 0) ?? 0}
             </span>
           </div>
+          {!(i.last7d || []).some((x) => x.count > 0) ? (
+            <div className="h-[240px] flex flex-col items-center justify-center text-center rounded-control border border-dashed border-border-strong">
+              <CheckCircle2 className="w-8 h-8 mb-2 text-success" />
+              <p className="text-sm font-semibold text-heading">No new issues this week</p>
+              <p className="text-xs text-muted mt-0.5">New student issues will show here.</p>
+            </div>
+          ) : (
           <div style={{ width: "100%", height: 240 }}>
             <ResponsiveContainer>
               <AreaChart data={i.last7d || []} margin={{ top: 6, right: 12, bottom: 0, left: -10 }}>
@@ -195,6 +179,7 @@ const Dashboard = () => {
               </AreaChart>
             </ResponsiveContainer>
           </div>
+          )}
         </div>
 
         <div

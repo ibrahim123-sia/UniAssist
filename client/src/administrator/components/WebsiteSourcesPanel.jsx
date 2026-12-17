@@ -26,6 +26,17 @@ import ConfirmDialog from "./ConfirmDialog";
 import { C } from "../../theme/palette";
 import { isHttpUrl } from "../../utils/listings";
 import { ProgressLine } from "../../components/ProgressSteps";
+
+// "jinnah.edu/admissions" instead of the full URL (the URL stays a tooltip).
+const readablePage = (url = "") => {
+  try {
+    const u = new URL(url);
+    const path = decodeURIComponent(u.pathname).replace(/\/$/, "");
+    return `${u.hostname.replace(/^www\./, "")}${path}`;
+  } catch {
+    return url;
+  }
+};
 import { formatElapsed } from "../../utils/useElapsed";
 
 const POLL_MS = 2000;
@@ -139,7 +150,7 @@ const WebsiteSourcesPanel = ({ onImported }) => {
         if (!ACTIVE.has(res.job.status)) {
           if (res.job.status === "done") {
             toast.success(
-              `Website import finished: ${res.job.pagesDone ?? 0} page(s), ${res.job.chunksAdded ?? 0} chunk(s) added${
+              `Website import finished: ${res.job.pagesDone ?? 0} page(s), ${res.job.chunksAdded ?? 0} entries added${
                 res.job.pagesSkipped ? `, ${res.job.pagesSkipped} already imported` : ""
               }`
             );
@@ -339,12 +350,12 @@ const WebsiteSourcesPanel = ({ onImported }) => {
                 : running
                 ? `${job.pagesDone ?? 0}${job.pagesTotal ? ` / ${job.pagesTotal}` : ""} page(s) done · ${
                     job.chunksAdded ?? 0
-                  } chunk(s) added so far${job.pagesSkipped ? ` · ${job.pagesSkipped} already imported` : ""}`
+                  } entries added so far${job.pagesSkipped ? ` · ${job.pagesSkipped} already imported` : ""}`
                 : `${
                     typeof job.pagesSucceeded === "number"
                       ? `${job.pagesSucceeded} of ${job.pagesDone ?? 0} page(s) imported`
                       : `${job.pagesDone ?? 0} page(s) processed`
-                  } · ${job.chunksAdded ?? 0} chunk(s) added${
+                  } · ${job.chunksAdded ?? 0} entries added${
                     job.pagesSkipped ? ` · ${job.pagesSkipped} already imported (skipped)` : ""
                   }${
                     errors.length ? ` · ${errors.length} error(s)` : ""
@@ -432,17 +443,17 @@ const WebsiteSourcesPanel = ({ onImported }) => {
                     style={{ color: C.text }}
                     title={s.source}
                   >
-                    <span className="truncate">{s.source}</span>
+                    <span className="truncate">{readablePage(s.source)}</span>
                     <ExternalLink className="w-3 h-3 shrink-0" style={{ color: C.muted }} />
                   </a>
                 ) : (
                   <span className="flex-1 min-w-0 text-xs truncate" style={{ color: C.text }} title={s.source}>
-                    {s.source}
+                    {readablePage(s.source)}
                   </span>
                 )}
                 {s.chunks !== null && s.chunks !== undefined && (
                   <span className="text-xs whitespace-nowrap" style={{ color: C.muted }}>
-                    {s.chunks} chunk{s.chunks === 1 ? "" : "s"}
+                    {s.chunks} entr{s.chunks === 1 ? "y" : "ies"}
                   </span>
                 )}
                 <button
@@ -468,7 +479,7 @@ const WebsiteSourcesPanel = ({ onImported }) => {
         loading={deleting}
         destructive
         title="Remove website source?"
-        message={`All knowledge-base chunks imported from ${confirmDelete?.source || "this page"} will be deleted. The chatbot will no longer use them.`}
+        message={`Everything the chatbot learned from ${confirmDelete?.source || "this page"} will be removed. The chatbot will no longer use it.`}
         confirmLabel="Remove"
       />
     </section>

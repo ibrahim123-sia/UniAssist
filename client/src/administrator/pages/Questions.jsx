@@ -36,6 +36,7 @@ import AdminModal from "../components/AdminModal";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { C, alpha } from "../../theme/palette";
 import { useDebouncedSearch } from "../utils/useDebouncedSearch";
+import MarkdownContent from "../../components/MarkdownContent";
 import { ProgressLine } from "../../components/ProgressSteps";
 
 const PAGE_SIZE = 20;
@@ -93,7 +94,9 @@ const BotAnswer = ({ text }) => {
       <div className="flex items-center gap-1.5 font-medium mb-0.5">
         <Bot className="w-3.5 h-3.5" /> Chatbot replied
       </div>
-      <p className={`whitespace-pre-wrap ${expanded ? "" : "line-clamp-3"}`}>{text}</p>
+      <div className={`wrap-break-word ${expanded ? "" : "line-clamp-3"}`}>
+        <MarkdownContent content={text} />
+      </div>
       {long && (
         <button
           onClick={() => setExpanded((v) => !v)}
@@ -116,6 +119,15 @@ const SOURCE_BADGES = {
   disliked: { label: "Disliked", color: C.danger, title: "The student gave the chatbot's answer a thumbs-down" },
 };
 
+// A click anywhere on a question card opens it, except on its own buttons
+// and links, or when the admin is selecting text.
+const cardClick = (open) => (e) => {
+  if (e.target.closest("button, a, input, select, textarea")) return;
+  if (window.getSelection()?.toString()) return;
+  open();
+};
+const clickableCard = "cursor-pointer transition-[border-color,box-shadow] hover:border-primary-200 hover:shadow-panel";
+
 const QuestionGroup = ({ group, canAct, submitting, onAnswer, onDismiss }) => {
   const [open, setOpen] = useState(false);
   const count = group.count ?? group.ids?.length ?? 1;
@@ -129,21 +141,30 @@ const QuestionGroup = ({ group, canAct, submitting, onAnswer, onDismiss }) => {
   ].filter((c) => c.n);
 
   return (
-    <li className="rounded-card border p-4 space-y-2 shadow-card" style={{ backgroundColor: C.surface, borderColor: C.border }}>
+    <li
+      onClick={canAct && !submitting ? cardClick(() => onAnswer(group)) : undefined}
+      className={`rounded-card border border-border bg-surface p-4 space-y-2 shadow-card ${canAct ? clickableCard : ""}`}
+    >
       <div className="flex flex-wrap items-center gap-2 text-xs" style={{ color: C.muted }}>
-        <span
-          className="px-2 py-0.5 rounded-full font-semibold"
-          style={{ backgroundColor: count > 1 ? C.warningBg : C.surfaceMuted, color: count > 1 ? C.warning : C.muted }}
-        >
-          ×{count}
-        </span>
-        <span>
-          Asked {plural(count, "time")}
-          {askers > 0 && ` by ${plural(askers, "person", "people")}`}
-        </span>
+        {count > 1 ? (
+          <>
+            <span className="px-2 py-0.5 rounded-full font-semibold" style={{ backgroundColor: C.warningBg, color: C.warning }}>
+              ×{count}
+            </span>
+            <span>
+              Asked {plural(count, "time")}
+              {askers > 0 && ` by ${plural(askers, "person", "people")}`}
+            </span>
+          </>
+        ) : (
+          <span className="inline-flex items-center gap-1">
+            <User className="w-3.5 h-3.5" />
+            {group.questions?.[0]?.isGuest ? "Guest" : group.questions?.[0]?.askerName || "Unknown user"}
+          </span>
+        )}
         {group.latestAt && (
           <span title={moment(group.latestAt).format("MMM D, YYYY h:mm A")}>
-            · latest {moment(group.latestAt).fromNow()}
+            · {count > 1 ? "latest " : ""}{moment(group.latestAt).fromNow()}
           </span>
         )}
         {chips.map((c) => (
@@ -152,7 +173,7 @@ const QuestionGroup = ({ group, canAct, submitting, onAnswer, onDismiss }) => {
             className="px-2 py-0.5 rounded-full font-medium"
             style={{ backgroundColor: c.bg, color: c.color }}
           >
-            {c.label} {c.n}
+            {c.label}{count > 1 ? ` ${c.n}` : ""}
           </span>
         ))}
         {canAct && (
@@ -180,7 +201,7 @@ const QuestionGroup = ({ group, canAct, submitting, onAnswer, onDismiss }) => {
         {group.representative?.question}
       </p>
 
-      {group.questions?.length > 0 && (
+      {group.questions?.length > 1 && (
         <div>
           <button
             onClick={() => setOpen((v) => !v)}
@@ -595,7 +616,7 @@ const Questions = () => {
                   : search || source
                   ? "Try a different search or filter."
                   : status === "open"
-                  ? "Questions the chatbot couldn't answer, and ones students send to you, show up here."
+                  ? "Questions the chatbot couldn't answer, and answers students marked unhelpful, show up here."
                   : undefined
               }
             />
@@ -660,7 +681,7 @@ const Questions = () => {
               search || source
                 ? "Try a different search or filter."
                 : status === "open"
-                ? "Questions the chatbot couldn't answer, and ones students send to you, show up here."
+                ? "Questions the chatbot couldn't answer, and answers students marked unhelpful, show up here."
                 : undefined
             }
           />
@@ -677,8 +698,8 @@ const Questions = () => {
             return (
               <li
                 key={q._id}
-                className="rounded-card border p-4 space-y-2 shadow-card"
-                style={{ backgroundColor: C.surface, borderColor: C.border }}
+                onClick={submitting ? undefined : cardClick(() => openAnswer(q))}
+                className={`rounded-card border border-border bg-surface p-4 space-y-2 shadow-card ${clickableCard}`}
               >
                 <div className="flex flex-wrap items-center gap-2 text-xs" style={{ color: C.muted }}>
                   <span

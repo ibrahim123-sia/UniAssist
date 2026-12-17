@@ -12,7 +12,6 @@ import { setTheme } from "../redux/slices/themeSlice";
 import { logoutUser } from "../redux/slices/authSlice";
 import { Link } from "react-router-dom";
 import {
-  MessageSquare,
   Plus,
   Search,
   Trash2,
@@ -20,18 +19,9 @@ import {
   X,
   Briefcase,
   AlertCircle,
-  LayoutDashboard,
-  Users as UsersIcon,
-  UserPlus,
   Building2,
-  HelpCircle,
-  Database,
-  Activity,
   GraduationCap,
-  MessageCircleQuestion,
-  HeartPulse,
   Pencil,
-  Settings as SettingsIcon,
   Target,
   ClipboardList,
 } from "lucide-react";
@@ -42,6 +32,7 @@ import NotificationBell from "./NotificationBell";
 import ConfirmDialog from "../administrator/components/ConfirmDialog";
 import BrandMark from "./BrandMark";
 import UserMenu from "./UserMenu";
+import { ADMIN_SECTIONS } from "../administrator/adminPages";
 
 // Student pages, in two labelled groups.
 const STUDENT_LINKS = [
@@ -429,21 +420,19 @@ const Sidebar = ({ isMenuOpen, setIsMenuOpen }) => {
           </div>
         )}
 
-        {/* Admin: pages */}
+        {/* Admin: pages, grouped */}
         {isAdmin && (
-          <nav aria-label="Admin pages" className="nav-slide flex-1 min-h-0 overflow-y-auto px-2 pt-3 pb-2 space-y-0.5">
-            <h2 className="text-xs font-semibold uppercase tracking-wide px-2.5 mb-1.5 text-muted">Admin Console</h2>
-            <NavLink to="/admin/dashboard" icon={<LayoutDashboard className="w-4 h-4" />} label="Dashboard" />
-            <NavLink to="/admin/users" icon={<UsersIcon className="w-4 h-4" />} label="Users" />
-            <NavLink to="/admin/staff" icon={<UserPlus className="w-4 h-4" />} label="Staff" />
-            <NavLink to="/admin/departments" icon={<Building2 className="w-4 h-4" />} label="Departments" />
-            <NavLink to="/admin/query" icon={<HelpCircle className="w-4 h-4" />} label="Query" />
-            <NavLink to="/admin/questions" icon={<MessageCircleQuestion className="w-4 h-4" />} label="Questions" />
-            <NavLink to="/admin/listings" icon={<Briefcase className="w-4 h-4" />} label="Listings" />
-            <NavLink to="/admin/data" icon={<Database className="w-4 h-4" />} label="Data" />
-            <NavLink to="/admin/logs" icon={<Activity className="w-4 h-4" />} label="Logs & Activity" />
-            <NavLink to="/admin/health" icon={<HeartPulse className="w-4 h-4" />} label="System Health" />
-            <NavLink to="/admin/settings" icon={<SettingsIcon className="w-4 h-4" />} label="Settings" />
+          <nav aria-label="Admin pages" className="nav-slide flex-1 min-h-0 overflow-y-auto px-2 pt-1 pb-2 space-y-0.5">
+            {ADMIN_SECTIONS.map((section) => (
+              <React.Fragment key={section.label}>
+                <p className="px-2.5 pt-2.5 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted [@media(max-height:720px)]:pt-1.5 [@media(max-height:720px)]:pb-0.5">
+                  {section.label}
+                </p>
+                {section.pages.map((page) => (
+                  <NavLink key={page.to} to={page.to} icon={<page.Icon className="w-4 h-4" />} label={page.label} />
+                ))}
+              </React.Fragment>
+            ))}
           </nav>
         )}
 

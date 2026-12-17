@@ -1,6 +1,8 @@
 import React, { useEffect, useState, useMemo } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { Search, Flag, UserX, ShieldCheck, Users as UsersIcon, X } from "lucide-react";
+import { Search, Flag, UserX, ShieldCheck, Users as UsersIcon, X, ChevronRight, Loader2, ThumbsUp, ThumbsDown, Landmark } from "lucide-react";
+import axios from "../../utils/axios";
+import MarkdownContent from "../../components/MarkdownContent";
 import toast from "react-hot-toast";
 import moment from "moment";
 import {
@@ -16,6 +18,98 @@ import Pagination from "../components/Pagination";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { C } from "../../theme/palette";
 import { useDebouncedSearch } from "../utils/useDebouncedSearch";
+
+// One of the student's chats in the side panel: a row that expands to the
+// whole conversation (loaded the first time it opens).
+const ChatThread = ({ chat }) => {
+  const token = useSelector((st) => st.auth.token);
+  const [open, setOpen] = useState(false);
+  const [messages, setMessages] = useState(null);
+  const [error, setError] = useState("");
+  const panelId = `chat-${chat._id}`;
+
+  const toggle = async () => {
+    const next = !open;
+    setOpen(next);
+    if (!next || messages) return;
+    setError("");
+    try {
+      const { data } = await axios.get(`/api/admin/logs/chats/${chat._id}`, { headers: { Authorization: token } });
+      if (data.success) setMessages(data.chat?.messages || []);
+      else setError(data.message || "Couldn't load this chat");
+    } catch (e) {
+      setError(e.response?.data?.message || "Couldn't load this chat");
+    }
+  };
+
+  return (
+    <li className="rounded-control border border-border bg-surface-muted">
+      <button
+        type="button"
+        onClick={toggle}
+        aria-expanded={open}
+        aria-controls={panelId}
+        className="w-full flex items-start gap-2 p-3 text-left rounded-control hover:bg-nav-hover transition-colors focus-ring"
+      >
+        <ChevronRight
+          className={`w-4 h-4 mt-0.5 shrink-0 text-label transition-transform duration-200 ${open ? "rotate-90" : ""}`}
+          aria-hidden="true"
+        />
+        <span className="flex-1 min-w-0">
+          <span className="flex items-center justify-between gap-2">
+            <span className="text-sm font-semibold truncate text-heading">{chat.name}</span>
+            <span className="text-xs shrink-0 text-muted">{chat.messageCount} msg · {moment(chat.updatedAt).fromNow()}</span>
+          </span>
+          {!open && chat.lastMessage && <span className="block text-xs mt-0.5 line-clamp-1 text-muted">{chat.lastMessage}</span>}
+        </span>
+      </button>
+
+      {open && (
+        <div id={panelId} className="px-3 pb-3">
+          {!messages && !error && (
+            <p className="flex items-center gap-2 py-3 text-xs text-muted" role="status">
+              <Loader2 className="w-3.5 h-3.5 animate-spin" /> Loading the conversation…
+            </p>
+          )}
+          {error && <p className="py-2 text-xs text-danger">{error}</p>}
+          {messages && (
+            <ol className="max-h-80 overflow-y-auto space-y-2 pr-1">
+              {messages.length === 0 && <li className="text-xs text-muted">No messages in this chat.</li>}
+              {messages.map((m, i) => {
+                const isUser = m.role === "user";
+                const who = isUser ? "Student" : m.fromAdmin ? "University admin" : "UniAssist";
+                return (
+                  <li key={i} className={`flex ${isUser ? "justify-end" : "justify-start"}`}>
+                    <div
+                      className={`max-w-[88%] rounded-xl px-2.5 py-1.5 text-xs ${
+                        isUser
+                          ? "bg-primary text-on-primary rounded-br-sm"
+                          : m.fromAdmin
+                            ? "bg-info-bg text-text border border-info-border rounded-bl-sm"
+                            : "bg-surface text-text border border-border rounded-bl-sm"
+                      }`}
+                    >
+                      <p className={`flex items-center gap-1 mb-0.5 text-[10px] font-semibold ${isUser ? "text-on-primary/80" : "text-muted"}`}>
+                        {m.fromAdmin && <Landmark className="w-3 h-3" aria-hidden="true" />}
+                        {who}
+                        {m.timestamp ? ` · ${moment(m.timestamp).format("D MMM, h:mm A")}` : ""}
+                        {m.feedback === "up" && <ThumbsUp className="w-3 h-3 text-success" aria-label="Student found this helpful" />}
+                        {m.feedback === "down" && <ThumbsDown className="w-3 h-3 text-danger" aria-label="Student found this unhelpful" />}
+                      </p>
+                      <div className="break-words [&_p]:my-0.5">
+                        <MarkdownContent content={m.content} />
+                      </div>
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+        </div>
+      )}
+    </li>
+  );
+};
 
 const PAGE_SIZE = 25;
 
@@ -247,14 +341,6 @@ const Users = () => {
                     </div>
                   </section>
 
-                  <button
-                    onClick={() => setConfirmBlock(selectedUser)}
-                    className="w-full px-4 py-2.5 text-sm font-bold rounded-control transition-[filter] hover:brightness-95 focus-ring"
-                    style={{ backgroundColor: selectedUser.isBlocked ? C.success : C.danger, color: C.surface }}
-                  >
-                    {selectedUser.isBlocked ? "Unblock student" : "Block student"}
-                  </button>
-
                   <section>
                     <h4 className="text-xs font-semibold uppercase tracking-wide mb-2" style={{ color: C.muted }}>
                       Submitted issues ({selectedActivity?.issues?.length || 0})
@@ -296,28 +382,7 @@ const Users = () => {
                     </h4>
                     <ul className="space-y-2">
                       {(selectedActivity?.chats || []).map((c) => (
-                        <li
-                          key={c._id}
-                          className="text-sm p-3 rounded-control border"
-                          style={{ borderColor: C.border, backgroundColor: C.surfaceMuted }}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-medium truncate" style={{ color: C.text }}>
-                              {c.name}
-                            </span>
-                            <span className="text-xs" style={{ color: C.muted }}>
-                              {c.messageCount} msg
-                            </span>
-                          </div>
-                          {c.lastMessage && (
-                            <p className="text-xs mt-1 line-clamp-2" style={{ color: C.muted }}>
-                              {c.lastMessage}
-                            </p>
-                          )}
-                          <p className="text-xs mt-1" style={{ color: C.muted }}>
-                            {moment(c.updatedAt).fromNow()}
-                          </p>
-                        </li>
+                        <ChatThread key={c._id} chat={c} />
                       ))}
                       {(!selectedActivity?.chats || selectedActivity.chats.length === 0) && (
                         <li className="text-sm" style={{ color: C.muted }}>
@@ -353,6 +418,26 @@ const Users = () => {
                       </ul>
                     </section>
                   )}
+
+                  {/* Account action last, away from the reading flow */}
+                  <section className="pt-4 border-t border-border">
+                    <h4 className="text-xs font-semibold uppercase tracking-wide mb-1 text-muted">Account</h4>
+                    <p className="text-xs mb-3 text-muted">
+                      {selectedUser.isBlocked
+                        ? "This student can't sign in or use the chatbot."
+                        : "Blocking stops this student from signing in and using the chatbot."}
+                    </p>
+                    <button
+                      onClick={() => setConfirmBlock(selectedUser)}
+                      className={`h-10 px-4 text-sm font-semibold rounded-control border transition-colors focus-ring ${
+                        selectedUser.isBlocked
+                          ? "border-success-border text-success bg-success-bg hover:brightness-95"
+                          : "border-danger-border text-danger bg-surface hover:bg-danger-bg"
+                      }`}
+                    >
+                      {selectedUser.isBlocked ? "Unblock student" : "Block student"}
+                    </button>
+                  </section>
                 </>
               )}
             </div>

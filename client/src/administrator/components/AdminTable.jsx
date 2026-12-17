@@ -8,7 +8,7 @@ const AdminTable = ({ columns, children, dense = false }) => {
       style={{ borderColor: C.border, backgroundColor: C.surface, boxShadow: C.shadowSm }}
     >
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="w-full min-w-[860px] text-sm">
           <thead>
             <tr style={{ backgroundColor: C.tableHeader }}>
               {columns.map((col) => (

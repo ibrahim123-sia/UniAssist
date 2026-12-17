@@ -23,6 +23,7 @@ import LoadingSkeleton from "../components/LoadingSkeleton";
 import EmptyState from "../components/EmptyState";
 import Pagination from "../components/Pagination";
 import { C } from "../../theme/palette";
+import { auditAction, auditOutcome, LOGIN_REASONS, deviceLabel, ipLabel } from "../utils/logLabels";
 import { useDebouncedSearch } from "../utils/useDebouncedSearch";
 
 const PAGE_SIZE = 25;
@@ -76,10 +77,9 @@ const Logs = () => {
     <AdminTable
       columns={[
         { key: "when", label: "When" },
-        { key: "actor", label: "Actor" },
-        { key: "action", label: "Action" },
-        { key: "target", label: "Target" },
-        { key: "status", label: "Status" },
+        { key: "actor", label: "Who" },
+        { key: "action", label: "What they did" },
+        { key: "status", label: "Result" },
       ]}
     >
       {audit.loading ? (
@@ -103,13 +103,12 @@ const Logs = () => {
                 <span style={{ color: C.text }}>{a.actorEmail}</span>
               </AdminTableCell>
               <AdminTableCell>
-                <span className="font-mono text-xs" style={{ color: C.text }}>
-                  {a.method} {a.path}
-                </span>
-              </AdminTableCell>
-              <AdminTableCell>
-                <span className="font-mono text-xs" style={{ color: C.muted }}>
-                  {a.targetType}{a.targetId ? `/${a.targetId}` : ""}
+                <span
+                  className="text-sm"
+                  style={{ color: C.text }}
+                  title={`${a.method} ${a.path}${a.targetId ? ` · ${a.targetType}/${a.targetId}` : ""}`}
+                >
+                  {auditAction(a.method, a.path)}
                 </span>
               </AdminTableCell>
               <AdminTableCell>
@@ -121,7 +120,7 @@ const Logs = () => {
                     color: a.statusCode < 300 ? C.success : C.danger,
                   }}
                 >
-                  {a.statusCode}
+                  {auditOutcome(a.statusCode)}
                 </span>
               </AdminTableCell>
             </AdminTableRow>
@@ -138,7 +137,7 @@ const Logs = () => {
         { key: "email", label: "Email" },
         { key: "status", label: "Status" },
         { key: "reason", label: "Reason" },
-        { key: "ip", label: "IP / Agent" },
+        { key: "ip", label: "Device" },
       ]}
     >
       {logins.loading ? (
@@ -179,15 +178,17 @@ const Logs = () => {
                 )}
               </AdminTableCell>
               <AdminTableCell>
-                <span className="text-xs" style={{ color: C.muted }}>{l.reason || "—"}</span>
+                <span className="text-xs" style={{ color: C.muted }} title={l.reason || undefined}>
+                  {l.reason ? LOGIN_REASONS[l.reason] || l.reason : "—"}
+                </span>
               </AdminTableCell>
               <AdminTableCell>
-                <span className="text-xs" style={{ color: C.muted }}>
-                  {l.ip || "—"}
+                <span className="text-xs" style={{ color: C.text }} title={l.userAgent || undefined}>
+                  {deviceLabel(l.userAgent) || "—"}
                 </span>
-                {l.userAgent && (
-                  <p className="text-xs truncate max-w-[200px]" style={{ color: C.muted, opacity: 0.7 }}>
-                    {l.userAgent}
+                {l.ip && (
+                  <p className="text-xs" style={{ color: C.muted }}>
+                    {ipLabel(l.ip)}
                   </p>
                 )}
               </AdminTableCell>
@@ -285,7 +286,7 @@ const Logs = () => {
             onChange={(e) => setSearchInput(e.target.value)}
             placeholder={
               tab === "audit"
-                ? "Filter by action (e.g. POST)..."
+                ? "Filter by area, e.g. listings, staff, questions…"
                 : tab === "logins"
                 ? "Filter by email..."
                 : "Filter by student name or email..."

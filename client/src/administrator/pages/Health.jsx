@@ -137,7 +137,8 @@ const Health = () => {
   }, [runCheck]);
 
   // Before the first report every card says "Checking…".
-  const checking = !health && loading;
+  // Before the first result (and before the first request starts), show "Checking…".
+  const checking = !health && (loading || !error);
 
   const node = health?.node;
   const mongo = health?.mongo;
@@ -172,9 +173,9 @@ const Health = () => {
         <p className="text-sm" style={{ color: C.muted }}>
           {health?.checkedAt
             ? `Checked ${moment(health.checkedAt).format("MMM D, h:mm:ss A")} (${moment(health.checkedAt).fromNow()})`
-            : loading
+            : checking
             ? "Checking…"
-            : "Not checked yet"}
+            : "Couldn't check the services"}
         </p>
         {loading && (
           <ProgressLine label="Checking all services…" startedAt={checkStartedAt} className="ml-auto" />
@@ -243,7 +244,7 @@ const Health = () => {
               title="Knowledge base"
               tone={checking ? "checking" : !kb ? "unknown" : kb.ok === false ? "down" : kb.chunks === 0 ? "warn" : "ok"}
               label={kb?.ok && kb.chunks === 0 ? "Empty" : undefined}
-              lines={[kb && ["Chunks", kb.chunks == null ? "—" : kb.chunks.toLocaleString()]]}
+              lines={[kb && ["Entries", kb.chunks == null ? "—" : kb.chunks.toLocaleString()]]}
               error={kb?.error || (!kb && python?.ok === false ? "AI service unreachable" : null)}
               C={C}
             />

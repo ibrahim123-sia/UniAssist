@@ -10,6 +10,10 @@ import {
   FileText,
   Save,
   CheckCircle2,
+  Globe,
+  MessageSquareReply,
+  PenLine,
+  Library,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import {
@@ -31,6 +35,40 @@ import WebsiteSourcesPanel from "../components/WebsiteSourcesPanel";
 import { C } from "../../theme/palette";
 import { useDebouncedSearch } from "../utils/useDebouncedSearch";
 import { ProgressLine, UploadProgress } from "../../components/ProgressSteps";
+
+// Where a knowledge-base entry came from, from its internal id
+// (web_<page>_<part>, doc_, qa_, admin_, chunk_). The id stays a tooltip.
+const ENTRY_KINDS = [
+  { prefix: "web_", label: "Website", Icon: Globe },
+  { prefix: "doc_", label: "Document", Icon: FileText },
+  { prefix: "qa_", label: "Admin answer", Icon: MessageSquareReply },
+  { prefix: "admin_", label: "Added by admin", Icon: PenLine },
+  { prefix: "chunk_", label: "Built-in", Icon: Library },
+];
+const entryKind = (id = "") => {
+  const kind = ENTRY_KINDS.find((k) => id.startsWith(k.prefix)) || { label: "Other", Icon: Library };
+  const part = kind.prefix === "web_" ? Number(id.split("_").pop()) : NaN;
+  return { ...kind, part: Number.isInteger(part) ? part + 1 : null };
+};
+const EntryType = ({ id }) => {
+  const k = entryKind(id);
+  return (
+    <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border border-border bg-surface-muted text-xs font-medium text-label whitespace-nowrap" title={id}>
+      <k.Icon className="w-3.5 h-3.5" aria-hidden="true" />
+      {k.label}
+      {k.part ? <span className="text-muted">· part {k.part}</span> : null}
+    </span>
+  );
+};
+// A page URL as "site/path"; anything else as written.
+const readableSource = (source = "") => {
+  try {
+    const u = new URL(source);
+    return `${u.hostname.replace(/^www\./, "")}${u.pathname === "/" ? "" : u.pathname}`;
+  } catch {
+    return source;
+  }
+};
 
 const PAGE_SIZE = 25;
 
@@ -112,7 +150,7 @@ const Data = () => {
     if (!selected) return;
     const result = await dispatch(updateChunk({ id: selected.id, text: editText })).unwrap();
     if (result.success) {
-      toast.success("Chunk updated");
+      toast.success("Entry updated");
       reload();
     } else {
       toast.error(result.message || "Update failed");
@@ -127,7 +165,7 @@ const Data = () => {
     }
     const result = await dispatch(addChunk(addForm)).unwrap();
     if (result.success) {
-      toast.success("Chunk added");
+      toast.success("Entry added");
       setAddForm({ text: "", source: "" });
       setAddOpen(false);
       reload();
@@ -148,7 +186,7 @@ const Data = () => {
     if (result.success) {
       const added = result.chunks_added ?? 0;
       const name = result.filename || uploadFile.name;
-      toast.success(`Added ${added} chunk${added === 1 ? "" : "s"} from ${name}`);
+      toast.success(`Added ${added} entr${added === 1 ? "y" : "ies"} from ${name}`);
       setUploadResult({ chunks: added, filename: name });
       setUploadFile(null);
       setUploadSource("");
@@ -163,7 +201,7 @@ const Data = () => {
     if (!confirmDelete) return;
     const result = await dispatch(deleteChunk(confirmDelete.id)).unwrap();
     if (result.success) {
-      toast.success("Chunk deleted");
+      toast.success("Entry deleted");
       setConfirmDelete(null);
       if (selected && selected.id === confirmDelete.id) closeDetail();
       reload();
@@ -183,7 +221,7 @@ const Data = () => {
             type="text"
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Search chunk content..."
+            placeholder="Search what the chatbot knows…"
             className="w-full pl-10 pr-4 py-2.5 text-sm rounded-control border focus:outline-none focus:border-primary focus-ring bg-input-bg border-input-border text-text"
           />
         </div>
@@ -192,21 +230,21 @@ const Data = () => {
           className="px-4 py-2.5 text-sm rounded-control font-bold text-on-primary flex items-center gap-2 bg-primary hover:bg-primary-hover transition-colors focus-ring"
         >
           <Plus className="w-4 h-4" />
-          Add Chunk
+          Add entry
         </button>
         <button
           onClick={openUpload}
           className="px-4 py-2.5 text-sm rounded-control font-medium flex items-center gap-2 border bg-surface border-border-strong text-label hover:bg-nav-hover transition-colors focus-ring"
         >
           <Upload className="w-4 h-4" />
-          Upload Document
+          Upload document
         </button>
       </div>
 
       <AdminTable
         columns={[
-          { key: "id", label: "ID", width: 180 },
-          { key: "preview", label: "Preview" },
+          { key: "type", label: "Type", width: 170 },
+          { key: "preview", label: "What the chatbot knows" },
           { key: "source", label: "Source" },
           { key: "length", label: "Length" },
           { key: "actions", label: "" },
@@ -220,8 +258,8 @@ const Data = () => {
               <td colSpan={5}>
                 <EmptyState
                   icon={Database}
-                  title="No chunks found"
-                  description={search ? "Try a different search." : "Import a website, add a chunk, or upload a document to start."}
+                  title="Nothing found"
+                  description={search ? "Try a different search." : "Import a website, add an entry, or upload a document to start."}
                 />
               </td>
             </tr>
@@ -231,18 +269,18 @@ const Data = () => {
             {chunks.map((c) => (
               <AdminTableRow key={c.id} onClick={() => openDetail(c.id)}>
                 <AdminTableCell>
-                  <span className="font-mono text-xs truncate" style={{ color: C.muted }}>{c.id}</span>
+                  <EntryType id={c.id} />
                 </AdminTableCell>
                 <AdminTableCell>
                   <p className="text-sm line-clamp-2" style={{ color: C.text }}>{c.preview}</p>
                 </AdminTableCell>
                 <AdminTableCell>
-                  <span className="text-xs truncate inline-block max-w-[180px]" style={{ color: C.muted }}>
-                    {c.source}
+                  <span className="text-xs truncate inline-block max-w-[220px]" style={{ color: C.muted }} title={c.source}>
+                    {readableSource(c.source)}
                   </span>
                 </AdminTableCell>
                 <AdminTableCell>
-                  <span className="text-xs" style={{ color: C.muted }}>{c.length} ch</span>
+                  <span className="text-xs whitespace-nowrap" style={{ color: C.muted }}>{c.length} chars</span>
                 </AdminTableCell>
                 <AdminTableCell>
                   <button
@@ -276,7 +314,7 @@ const Data = () => {
               className="px-5 py-4 border-b flex items-center justify-between sticky top-0 z-10"
               style={{ borderColor: C.border, backgroundColor: C.surface }}
             >
-              <h2 className="text-base font-semibold" style={{ color: C.heading }}>Edit chunk</h2>
+              <h2 className="text-base font-semibold" style={{ color: C.heading }}>Edit entry</h2>
               <button onClick={closeDetail} className="p-1 rounded" style={{ color: C.muted }}>
                 <X className="w-5 h-5" />
               </button>
@@ -286,16 +324,16 @@ const Data = () => {
               {selected && (
                 <>
                   <div>
-                    <p className="text-xs font-mono mb-1" style={{ color: C.muted }}>{selected.id}</p>
-                    <p className="text-xs" style={{ color: C.muted }}>
-                      Source: {selected.source || "—"}
+                    <EntryType id={selected.id} />
+                    <p className="text-xs mt-2 break-all" style={{ color: C.muted }} title={selected.source}>
+                      Source: {selected.source ? readableSource(selected.source) : "—"}
                     </p>
                   </div>
                   <textarea
                     value={editText}
                     onChange={(e) => setEditText(e.target.value)}
                     rows={18}
-                    className="w-full px-3 py-2 text-sm rounded-control border focus:outline-none focus:border-primary focus-ring font-mono bg-input-bg border-input-border text-text"
+                    className="w-full px-3 py-2 text-sm rounded-control border focus:outline-none focus:border-primary focus-ring bg-input-bg border-input-border text-text leading-relaxed"
                   />
                 </>
               )}
@@ -326,7 +364,7 @@ const Data = () => {
       <AdminModal
         open={addOpen}
         onClose={() => setAddOpen(false)}
-        title="Add Chunk"
+        title="Add entry"
         size="lg"
         footer={
           <>
@@ -343,7 +381,7 @@ const Data = () => {
               disabled={submitting}
               className="px-3 py-2 text-sm rounded-control font-bold text-on-primary disabled:opacity-50 bg-primary hover:bg-primary-hover transition-colors focus-ring"
             >
-              {submitting ? "Adding..." : "Add chunk"}
+              {submitting ? "Adding..." : "Add entry"}
             </button>
           </>
         }
@@ -370,7 +408,7 @@ const Data = () => {
               onChange={(e) => setAddForm({ ...addForm, text: e.target.value })}
               rows={12}
               required
-              className="w-full px-3 py-2 text-sm rounded-control border focus:outline-none focus:border-primary focus-ring font-mono bg-input-bg border-input-border text-text"
+              className="w-full px-3 py-2 text-sm rounded-control border focus:outline-none focus:border-primary focus-ring bg-input-bg border-input-border text-text leading-relaxed"
             />
           </div>
         </form>
@@ -379,7 +417,7 @@ const Data = () => {
       <AdminModal
         open={uploadOpen}
         onClose={closeUpload}
-        title="Upload Document"
+        title="Upload document"
         footer={
           uploadResult ? (
             <>
@@ -426,7 +464,7 @@ const Data = () => {
             <div className="text-sm" style={{ color: C.text }}>
               <p className="font-medium">Document added to the knowledge base</p>
               <p style={{ color: C.muted }}>
-                {uploadResult.chunks} chunk{uploadResult.chunks === 1 ? "" : "s"} added from{" "}
+                {uploadResult.chunks} entr{uploadResult.chunks === 1 ? "y" : "ies"} added from{" "}
                 <span className="wrap-break-word">{uploadResult.filename}</span>. The chatbot can use them right away.
               </p>
             </div>
@@ -434,7 +472,7 @@ const Data = () => {
         ) : (
         <form id="upload-doc-form" onSubmit={doUpload} className="space-y-4">
           <p className="text-sm" style={{ color: C.muted }}>
-            Upload a PDF, DOCX, or TXT file. The server will split it into chunks and embed them automatically.
+            Upload a PDF, DOCX, or TXT file. It is split into short entries the chatbot can search.
           </p>
           <div>
             <label className="block text-xs font-semibold mb-1" style={{ color: C.label }}>
@@ -489,8 +527,8 @@ const Data = () => {
         onClose={() => setConfirmDelete(null)}
         onConfirm={doDelete}
         destructive
-        title="Delete chunk?"
-        message="This will permanently remove the chunk from the vector store. The chatbot will no longer use it."
+        title="Delete this entry?"
+        message="The chatbot will no longer use this information. This can't be undone."
         confirmLabel="Delete"
       />
     </div>

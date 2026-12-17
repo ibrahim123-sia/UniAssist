@@ -128,10 +128,10 @@ const Query = () => {
   return (
     <div className="space-y-5">
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard icon={HelpCircle} label="Total queries" value={totalIssues} accent={C.primary} />
+        <StatCard icon={HelpCircle} label="Total issues" value={totalIssues} accent={C.primary} />
         <StatCard
           icon={TrendingUp}
-          label="Most asked"
+          label="Top category"
           value={topCategory ? topCategory.category : "—"}
           hint={topCategory ? `${topCategory.count} ${topCategory.count === 1 ? "time" : "times"}` : ""}
           accent={C.accentStrong}
