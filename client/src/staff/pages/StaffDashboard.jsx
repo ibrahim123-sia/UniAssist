@@ -29,6 +29,40 @@ import PageHeader, { headerButton } from "../../components/PageHeader";
 
 const POLL_MS = 20000;
 
+// One stat tile. `loading` shows a placeholder until the numbers arrive.
+const Card = ({ icon: Icon, label, value, hint, accent, loading }) => (
+  <div
+    className="border p-4 flex flex-col gap-2 bg-surface border-border rounded-card shadow-card"
+  >
+    <div className="flex items-center justify-between">
+      <span className="text-xs font-semibold uppercase tracking-wide text-muted">
+        {label}
+      </span>
+      {Icon && (
+        <div
+          className={`w-9 h-9 rounded-control flex items-center justify-center ${accent || "bg-info-bg text-info"}`}
+        >
+          <Icon className="w-4 h-4" />
+        </div>
+      )}
+    </div>
+    <div className="text-2xl font-extrabold text-heading">
+      {loading ? (
+        <span
+          className="inline-block w-14 h-6 rounded animate-pulse bg-surface-muted"
+        />
+      ) : (
+        value
+      )}
+    </div>
+    {hint && (
+      <p className="text-xs text-muted">
+        {hint}
+      </p>
+    )}
+  </div>
+);
+
 const StaffDashboard = () => {
   const dispatch = useDispatch();
   const user = useSelector((s) => s.auth.user);
@@ -47,38 +81,6 @@ const StaffDashboard = () => {
   const byStatus = s.byStatus || {};
   const open = (byStatus.Pending || 0) + (byStatus["In Progress"] || 0);
 
-  const Card = ({ icon: Icon, label, value, hint, accent }) => (
-    <div
-      className="border p-4 flex flex-col gap-2 bg-surface border-border rounded-card shadow-card"
-    >
-      <div className="flex items-center justify-between">
-        <span className="text-xs font-semibold uppercase tracking-wide text-muted">
-          {label}
-        </span>
-        {Icon && (
-          <div
-            className={`w-9 h-9 rounded-control flex items-center justify-center ${accent || "bg-info-bg text-info"}`}
-          >
-            <Icon className="w-4 h-4" />
-          </div>
-        )}
-      </div>
-      <div className="text-2xl font-extrabold text-heading">
-        {deptStatsLoading && !deptStats ? (
-          <span
-            className="inline-block w-14 h-6 rounded animate-pulse bg-surface-muted"
-          />
-        ) : (
-          value
-        )}
-      </div>
-      {hint && (
-        <p className="text-xs text-muted">
-          {hint}
-        </p>
-      )}
-    </div>
-  );
 
   return (
     <div className="h-full overflow-y-auto bg-bg text-text">
@@ -133,15 +135,15 @@ const StaffDashboard = () => {
         </section>
 
         <section className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-          <Card icon={AlertCircle} label="Open issues" value={open} hint="Pending + In Progress" accent="bg-warning-bg text-warning" />
-          <Card icon={Clock} label="In Progress" value={byStatus["In Progress"] || 0} accent="bg-info-bg text-info" />
-          <Card
+          <Card loading={deptStatsLoading && !deptStats} icon={AlertCircle} label="Open issues" value={open} hint="Pending + In Progress" accent="bg-warning-bg text-warning" />
+          <Card loading={deptStatsLoading && !deptStats} icon={Clock} label="In Progress" value={byStatus["In Progress"] || 0} accent="bg-info-bg text-info" />
+          <Card loading={deptStatsLoading && !deptStats}
             icon={CheckCircle2}
             label="Resolved this week"
             value={s.resolvedThisWeek ?? 0}
             accent="bg-success-bg text-success"
           />
-          <Card
+          <Card loading={deptStatsLoading && !deptStats}
             icon={TrendingUp}
             label="Avg response"
             value={formatHours(s.avgResponseHours)}

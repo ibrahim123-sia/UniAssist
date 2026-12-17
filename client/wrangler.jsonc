@@ -3,7 +3,7 @@
 //   VITE_SERVER_URL=https://uniassist-api.<you>.workers.dev \
 //   npm run build && npx wrangler deploy
 {
-  "$schema": "https://unpkg.com/wrangler@4.151.0/config-schema.json",
+  "$schema": "https://unpkg.com/wrangler@4.175.0/config-schema.json",
   "name": "uniassist-web",
   "compatibility_date": "2026-10-01",
   "assets": {
