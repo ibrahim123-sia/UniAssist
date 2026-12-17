@@ -12,11 +12,13 @@ export default defineConfig({
         // cached across app deploys, and the entry chunk stays under 500 kB.
         // (Vite 8 / Rolldown takes the function form only.)
         manualChunks(id) {
-          if (!id.includes("node_modules")) return undefined;
-          if (/[\/]node_modules[\/](react|react-dom|react-router|react-router-dom|scheduler)[\/]/.test(id)) return "react";
-          if (/[\/]node_modules[\/](@reduxjs|react-redux|redux|immer|reselect|axios)[\/]/.test(id)) return "state";
-          if (/[\/]node_modules[\/](react-markdown|remark-[^\/]+|micromark[^\/]*|mdast-[^\/]+|unified|hast-[^\/]+)[\/]/.test(id)) return "markdown";
-          if (/[\/]node_modules[\/]moment[\/]/.test(id)) return "moment";
+          const path = id.replaceAll("\\", "/");
+          if (!path.includes("/node_modules/")) return undefined;
+          const pkg = (names) => new RegExp(`/node_modules/(${names})/`).test(path);
+          if (pkg("react|react-dom|react-router|react-router-dom|scheduler")) return "react";
+          if (pkg("@reduxjs/toolkit|react-redux|redux|immer|reselect|axios")) return "state";
+          if (pkg("react-markdown|remark-[^/]+|micromark[^/]*|mdast-[^/]+|unified|hast-[^/]+")) return "markdown";
+          if (pkg("moment")) return "moment";
           return undefined;
         },
       },
