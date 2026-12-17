@@ -62,6 +62,12 @@ const ChatSchema = new mongoose.Schema(
           type: [{ _id: false, title: { type: String, required: true }, url: { type: String, default: null } }],
           default: undefined,
         },
+        // Assistant replies: the student's thumbs up / down. "down" also files
+        // the question for the admin (questionId above).
+        feedback: { type: String, enum: ["up", "down"], default: undefined },
+        // An admin's answer to a forwarded question, delivered into the chat
+        // ("answer", or "update" when the admin later edits it).
+        fromAdmin: { type: String, enum: ["answer", "update"], default: undefined },
       },
     ],
   },

@@ -1,11 +1,13 @@
 import mongoose from "mongoose";
 
-// Chatbot questions the bot couldn't answer (source "auto") or that a student
-// explicitly sent to the admin (source "student"). The admin answers them from
-// the "Unanswered Questions" tab, optionally adding the Q&A to the chatbot KB.
+// Chatbot questions the bot couldn't answer (source "auto"), that a student
+// explicitly sent to the admin (source "student"), or whose answer the student
+// marked as unhelpful with a thumbs-down (source "disliked"). The admin answers
+// them from the "Unanswered Questions" tab, optionally adding the Q&A to the
+// chatbot KB; the answer is also delivered into the student's chat.
 
 export const QUESTION_STATUSES = ["open", "answered", "dismissed"];
-export const QUESTION_SOURCES = ["auto", "student"];
+export const QUESTION_SOURCES = ["auto", "student", "disliked"];
 export const MAX_QUESTION_CHARS = 2000;
 export const MAX_ANSWER_CHARS = 4000;
 

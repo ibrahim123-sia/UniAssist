@@ -51,6 +51,43 @@ async function findBotAnswer(chat, questionText) {
 
 // ---------------------------------------------------------------- student
 
+// Files `text` for the admins on behalf of a student (or returns the open
+// question they already have for it). An "auto" capture is promoted to the
+// new source, since the student now explicitly wants an admin.
+// -> { question, created }
+async function fileQuestion({ user, text, normalized, chat, source, botAnswer }) {
+  return withKeyLock(`ask-admin:${user._id}:${normalized}`, async () => {
+    const existing = await UnansweredQuestion.findOne({
+      askedBy: user._id,
+      normalizedQuestion: normalized,
+      status: "open",
+    });
+    if (existing) {
+      if (existing.source === "auto") {
+        existing.source = source;
+        if (!existing.chatId && chat) existing.chatId = chat._id;
+        if (!existing.botAnswer && botAnswer) existing.botAnswer = botAnswer;
+        await existing.save();
+        notifyAdminsOfQuestion(existing, user.name).catch((e) => console.error("fileQuestion: notify admins failed:", e.message));
+      }
+      return { question: existing, created: false };
+    }
+    const created = await UnansweredQuestion.create({
+      question: text,
+      normalizedQuestion: normalized,
+      botAnswer: botAnswer ?? (chat ? await findBotAnswer(chat, text) : ""),
+      source,
+      askedBy: user._id,
+      askerName: user.name || "",
+      askerEmail: user.email || "",
+      isGuest: false,
+      chatId: chat ? chat._id : null,
+    });
+    notifyAdminsOfQuestion(created, user.name).catch((e) => console.error("fileQuestion: notify admins failed:", e.message));
+    return { question: created, created: true };
+  });
+}
+
 export const askAdmin = async (req, res) => {
   try {
     const { question, chatId } = req.body ?? {};
@@ -76,44 +113,14 @@ export const askAdmin = async (req, res) => {
 
     // One at a time per student + question, so a double submit finds the
     // first one instead of filing it twice.
-    await withKeyLock(`ask-admin:${req.user._id}:${normalized}`, async () => {
-      const existing = await UnansweredQuestion.findOne({
-        askedBy: req.user._id,
-        normalizedQuestion: normalized,
-        status: "open",
-      });
-      if (existing) {
-        // The bot already auto-captured it — the student now explicitly wants an
-        // admin, so promote it and let the admins know (once).
-        if (existing.source === "auto") {
-          existing.source = "student";
-          if (!existing.chatId && chat) existing.chatId = chat._id;
-          await existing.save();
-          notifyAdminsOfQuestion(existing, req.user.name).catch((e) =>
-            console.error("askAdmin: notify admins failed:", e.message)
-          );
-        }
-        return res.status(200).json({ success: true, question: existing });
-      }
-
-      const created = await UnansweredQuestion.create({
-        question: text,
-        normalizedQuestion: normalized,
-        botAnswer: chat ? await findBotAnswer(chat, text) : "",
-        source: "student",
-        askedBy: req.user._id,
-        askerName: req.user.name || "",
-        askerEmail: req.user.email || "",
-        isGuest: false,
-        chatId: chat ? chat._id : null,
-      });
-
-      notifyAdminsOfQuestion(created, req.user.name).catch((e) =>
-        console.error("askAdmin: notify admins failed:", e.message)
-      );
-
-      res.status(201).json({ success: true, question: created });
+    const { question: filed, created } = await fileQuestion({
+      user: req.user,
+      text,
+      normalized,
+      chat,
+      source: "student",
     });
+    res.status(created ? 201 : 200).json({ success: true, question: filed });
   } catch (error) {
     console.error("askAdmin error:", error);
     res.status(500).json({ success: false, message: "Failed to send your question" });
@@ -133,6 +140,65 @@ export const getMyQuestions = async (req, res) => {
   }
 };
 
+// POST /api/questions/feedback { chatId, index, rating: "up" | "down" }
+// Thumbs up / down on one of the student's chatbot replies. "down" sends the
+// question (and the bot's answer) to the admins; their answer comes back into
+// this chat. A thumbs-down is final: it can't be switched back.
+export const rateReply = async (req, res) => {
+  try {
+    const { chatId, index, rating } = req.body ?? {};
+    if (rating !== "up" && rating !== "down") {
+      return res.status(400).json({ success: false, message: "rating must be up or down" });
+    }
+    if (!mongoose.isValidObjectId(chatId) || !Number.isInteger(index) || index < 0) {
+      return res.status(404).json({ success: false, message: "Reply not found" });
+    }
+    const chat = await Chat.findOne({ _id: chatId, userId: req.user._id });
+    const message = chat?.messages?.[index];
+    if (!message) return res.status(404).json({ success: false, message: "Reply not found" });
+    if (message.role !== "assistant" || message.fromAdmin) {
+      return res.status(400).json({ success: false, message: "Only UniAssist's replies can be rated" });
+    }
+    if (message.feedback === "down") {
+      return res.json({ success: true, feedback: "down", questionId: message.questionId || null });
+    }
+
+    let questionId = message.questionId || null;
+    if (rating === "down") {
+      // The student question this reply answered.
+      let text = "";
+      for (let i = index - 1; i >= 0; i--) {
+        const m = chat.messages[i];
+        if (m.role === "user" && typeof m.content === "string" && m.content.trim()) {
+          text = m.content.trim().slice(0, MAX_QUESTION_CHARS);
+          break;
+        }
+      }
+      const normalized = normalizeQuestion(text);
+      if (!normalized) {
+        return res.status(400).json({ success: false, message: "Couldn't find the question for this reply" });
+      }
+      const { question } = await fileQuestion({
+        user: req.user,
+        text,
+        normalized,
+        chat,
+        source: "disliked",
+        botAnswer: String(message.content || "").slice(0, MAX_ANSWER_CHARS),
+      });
+      questionId = question._id;
+    }
+
+    const set = { [`messages.${index}.feedback`]: rating };
+    if (questionId) set[`messages.${index}.questionId`] = questionId;
+    await Chat.updateOne({ _id: chat._id, userId: req.user._id }, { $set: set });
+    res.json({ success: true, feedback: rating, questionId });
+  } catch (error) {
+    console.error("rateReply error:", error);
+    res.status(500).json({ success: false, message: "Failed to save your rating" });
+  }
+};
+
 // ---------------------------------------------------------------- admin
 
 export const listQuestions = async (req, res) => {
@@ -146,7 +212,7 @@ export const listQuestions = async (req, res) => {
     const base = {};
     if (source) {
       if (!QUESTION_SOURCES.includes(source)) {
-        return res.status(400).json({ success: false, message: "source must be auto or student" });
+        return res.status(400).json({ success: false, message: "source must be auto, student or disliked" });
       }
       base.source = source;
     }
@@ -217,10 +283,35 @@ async function notifyAskers(questions, text, { edited = false } = {}) {
   for (const question of questions) {
     const asker = question.askedBy && askers.get(String(question.askedBy?._id ?? question.askedBy));
     if (!asker) continue;
+    // The answer also lands in the chat the question came from.
+    const chatId = question.chatId?._id ?? question.chatId;
+    let delivered = false;
+    if (chatId && asker.role === "student") {
+      try {
+        const r = await Chat.updateOne(
+          { _id: chatId, userId: asker._id },
+          {
+            $push: {
+              messages: {
+                role: "assistant",
+                type: "text",
+                content: text,
+                timestamp: Date.now(),
+                fromAdmin: edited ? "update" : "answer",
+                questionId: question._id,
+              },
+            },
+          }
+        );
+        delivered = r.modifiedCount > 0;
+      } catch (e) {
+        console.error("answerQuestion: delivering to chat failed:", e.message);
+      }
+    }
     notify(asker, {
       type: "question_answered",
       message,
-      link: asker.role === "student" ? "/questions" : "",
+      link: asker.role === "student" ? (delivered ? `/chat?chat=${chatId}` : "/questions") : "",
       emailSubject: message,
       emailHeading: message,
       emailBody: `You asked:\n${preview(question.question, 500)}\n\nAnswer from the university:\n${text}`,
@@ -410,7 +501,7 @@ export const listQuestionGroups = async (req, res) => {
     }
     if (source) {
       if (!QUESTION_SOURCES.includes(source)) {
-        return res.status(400).json({ success: false, message: "source must be auto or student" });
+        return res.status(400).json({ success: false, message: "source must be auto, student or disliked" });
       }
       filter.source = source;
     }
@@ -459,6 +550,7 @@ export const listQuestionGroups = async (req, res) => {
         sources: {
           auto: members.filter((m) => m.source === "auto").length,
           student: members.filter((m) => m.source === "student").length,
+          disliked: members.filter((m) => m.source === "disliked").length,
         },
         // Representative first: answer-group words the KB chunk from ids[0].
         ids: [rep, ...members.filter((m) => m !== rep)].map((m) => m._id),

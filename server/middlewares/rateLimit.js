@@ -113,6 +113,16 @@ export const emailTestLimiter = rateLimit({
 });
 
 // Student "Ask an admin" — each one notifies every admin.
+// Thumbs up / down on chatbot replies — by user.
+export const replyFeedbackLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 60,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  keyGenerator: byUser,
+  message: tooMany("Too many ratings. Please try again later."),
+});
+
 export const questionAskLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
   limit: 10,

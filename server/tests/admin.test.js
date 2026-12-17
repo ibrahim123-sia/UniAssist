@@ -4,7 +4,8 @@ import { test, describe, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { startApp, waitFor } from "./helpers/harness.js";
 import { json } from "./helpers/fetchMock.js";
-import { api, login, createDepartment } from "./helpers/factories.js";
+import { api, login, createDepartment, createChat } from "./helpers/factories.js";
+import Chat from "../models/Chat.js";
 import UnansweredQuestion from "../models/UnansweredQuestion.js";
 import Notification from "../models/Notification.js";
 import AuditLog from "../models/AuditLog.js";
@@ -170,6 +171,95 @@ describe("unanswered questions", () => {
 
     const bad = await http.patch("/api/admin/questions/answer-group", { token: admin.token }).send({ ids: ["x"], answer: "a" });
     assert.equal(bad.status, 400);
+  });
+});
+
+describe("thumbs up / down on chatbot replies", () => {
+  // A chat with one question and the bot's reply (index 1).
+  const chatWithReply = (who, question, reply) =>
+    createChat(who.user, {
+      messages: [
+        { role: "user", content: question, timestamp: Date.now() },
+        { role: "assistant", content: reply, timestamp: Date.now() },
+      ],
+    });
+  const rate = (who, chat, index, rating) =>
+    http.post("/api/question/feedback", { token: who.token }).send({ chatId: String(chat._id), index, rating });
+
+  test("thumbs up is stored on the reply and files nothing", async () => {
+    const chat = await chatWithReply(student, "Where is the library?", "Ground floor, block A.");
+    const res = await rate(student, chat, 1, "up");
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.body.feedback, "up");
+    assert.equal(res.body.questionId, null);
+    const saved = await Chat.findById(chat._id).lean();
+    assert.equal(saved.messages[1].feedback, "up");
+    assert.equal(await UnansweredQuestion.countDocuments({ chatId: chat._id }), 0);
+  });
+
+  test("thumbs down sends the question and the bot's answer to the admins; it is final", async () => {
+    const who = await login("student");
+    const chat = await chatWithReply(who, "What is the fee for BS Physics?", "PKR 5,000 per semester.");
+    const res = await rate(who, chat, 1, "down");
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.body.feedback, "down");
+    const q = await UnansweredQuestion.findById(res.body.questionId).lean();
+    assert.equal(q.source, "disliked");
+    assert.equal(q.question, "What is the fee for BS Physics?");
+    assert.equal(q.botAnswer, "PKR 5,000 per semester.");
+    assert.equal(String(q.chatId), String(chat._id));
+    await waitFor(() => Notification.exists({ userId: admin.user._id, type: "question_new" }));
+
+    const saved = await Chat.findById(chat._id).lean();
+    assert.equal(saved.messages[1].feedback, "down");
+    assert.equal(String(saved.messages[1].questionId), res.body.questionId);
+
+    // Again, or switching to up, changes nothing.
+    const again = await rate(who, chat, 1, "up");
+    assert.equal(again.body.feedback, "down");
+    assert.equal(await UnansweredQuestion.countDocuments({ askedBy: who.user._id }), 1);
+  });
+
+  test("the admin's answer is delivered into the chat; the notification opens that chat", async () => {
+    const who = await login("student");
+    const chat = await chatWithReply(who, "Can I defer my admission?", "I'm not sure.");
+    const { body } = await rate(who, chat, 1, "down");
+
+    const res = await http
+      .patch(`/api/admin/questions/${body.questionId}/answer`, { token: admin.token })
+      .send({ answer: "Yes, for one semester. Apply at the admissions office." });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+
+    await waitFor(async () => (await Chat.findById(chat._id).lean()).messages.length === 3);
+    const delivered = (await Chat.findById(chat._id).lean()).messages[2];
+    assert.equal(delivered.role, "assistant");
+    assert.equal(delivered.fromAdmin, "answer");
+    assert.equal(delivered.content, "Yes, for one semester. Apply at the admissions office.");
+    assert.equal(String(delivered.questionId), body.questionId);
+    const note = await waitFor(() => Notification.findOne({ userId: who.user._id, type: "question_answered" }).lean());
+    assert.equal(note.link, `/chat?chat=${chat._id}`);
+
+    // Editing the answer adds an update to the same chat.
+    await http
+      .patch(`/api/admin/questions/${body.questionId}/answer`, { token: admin.token })
+      .send({ answer: "Yes, for up to two semesters." });
+    await waitFor(async () => (await Chat.findById(chat._id).lean()).messages.length === 4);
+    const update = (await Chat.findById(chat._id).lean()).messages[3];
+    assert.equal(update.fromAdmin, "update");
+
+    // The admin's message itself can't be rated.
+    const bad = await rate(who, chat, 2, "down");
+    assert.equal(bad.status, 400);
+  });
+
+  test("validation and ownership", async () => {
+    const chat = await chatWithReply(student, "Bus timings?", "7 AM and 1 PM.");
+    assert.equal((await rate(student, chat, 1, "meh")).status, 400);
+    assert.equal((await rate(student, chat, 0, "up")).status, 400, "the student's own message");
+    assert.equal((await rate(student, chat, 9, "up")).status, 404);
+    const other = await login("student");
+    assert.equal((await rate(other, chat, 1, "up")).status, 404, "someone else's chat");
+    assert.equal((await rate(admin, chat, 1, "up")).status, 403, "students only");
   });
 });
 
