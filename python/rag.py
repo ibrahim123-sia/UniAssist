@@ -938,7 +938,8 @@ def _merge_search_results(result_sets, top_k, question=None):
 
     Dedup key is the Chroma chunk id (same convention as `database.search`;
     the old 120-char text prefix merged distinct chunks that open with the
-    same page title + heading). When a chunk appears in more than one result
+    same page title + heading), then the chunk text without its page-title
+    line, so a passage the site repeats under another URL is kept once. When a chunk appears in more than one result
     set we keep its HIGHEST score. Used to combine a standalone-question
     retrieval with the history-prepended one so neither view's relevant
     chunks are lost.
@@ -951,7 +952,18 @@ def _merge_search_results(result_sets, top_k, question=None):
             existing = merged.get(key)
             if existing is None or s > existing["score"]:
                 merged[key] = {"text": c, "meta": m, "score": s}
-    ranked = sorted(merged.values(), key=lambda r: r["score"], reverse=True)[:top_k]
+    # The site repeats pages (the same course under several programmes, old
+    # copies), so different chunk ids can hold the same text. Keep one, so
+    # the top_k slots go to different passages.
+    ranked, seen = [], set()
+    for r in sorted(merged.values(), key=lambda r: r["score"], reverse=True):
+        body = " ".join(r["text"].split("\n", 1)[-1].split()).lower()
+        if body in seen:
+            continue
+        seen.add(body)
+        ranked.append(r)
+        if len(ranked) == top_k:
+            break
     return (
         [r["text"] for r in ranked],
         [r["meta"] for r in ranked],
