@@ -8,6 +8,24 @@ import { ProgressLine } from "../../components/ProgressSteps";
 const MAX_PROMPT_CHARS = 4000;
 const TRANSCRIBE_TIMEOUT_MS = 90000;
 
+// The language the student speaks in a voice message. Auto lets the server
+// decide (it leans towards Urdu when the chat is in Roman Urdu); Urdu speech
+// comes back written in Roman Urdu. Remembered in this browser.
+const VOICE_LANGUAGES = [
+  ["auto", "Auto"],
+  ["en", "English"],
+  ["ur", "Urdu"],
+];
+const VOICE_LANGUAGE_KEY = "uniassist.voiceLanguage";
+const savedVoiceLanguage = () => {
+  try {
+    const v = localStorage.getItem(VOICE_LANGUAGE_KEY);
+    return VOICE_LANGUAGES.some(([value]) => value === v) ? v : "auto";
+  } catch {
+    return "auto";
+  }
+};
+
 // Convert blob to base64
 const blobToBase64 = (blob) =>
   new Promise((resolve, reject) => {
@@ -55,6 +73,21 @@ const ChatComposer = ({ chatId, busy, onSend }) => {
   // Timestamp while /api/message/transcribe runs (drives "Transcribing… 12 s").
   const [transcribingSince, setTranscribingSince] = useState(null);
   const isProcessingVoice = transcribingSince !== null;
+  const [voiceLanguage, setVoiceLanguage] = useState(savedVoiceLanguage);
+  // Read when the recording stops (the choice can change while recording).
+  const voiceLanguageRef = useRef(voiceLanguage);
+  useEffect(() => {
+    voiceLanguageRef.current = voiceLanguage;
+  }, [voiceLanguage]);
+
+  const chooseVoiceLanguage = (value) => {
+    setVoiceLanguage(value);
+    try {
+      localStorage.setItem(VOICE_LANGUAGE_KEY, value);
+    } catch {
+      // storage blocked: the choice lasts for this page only
+    }
+  };
 
   const timerRef = useRef(null);
   const recordingTimeRef = useRef(0);
@@ -129,7 +162,13 @@ const ChatComposer = ({ chatId, busy, onSend }) => {
       const base64Audio = await blobToBase64(audioBlob);
       const { data } = await axios.post(
         "/api/message/transcribe",
-        { audioUrl: base64Audio, duration, fileSize: sizeMB.toFixed(2) },
+        {
+          audioUrl: base64Audio,
+          duration,
+          fileSize: sizeMB.toFixed(2),
+          language: voiceLanguageRef.current,
+          chatId: chatIdRef.current,
+        },
         {
           headers: { Authorization: token, "Content-Type": "application/json" },
           signal: controller.signal,
@@ -342,32 +381,53 @@ const ChatComposer = ({ chatId, busy, onSend }) => {
   return (
     <div className="w-full max-w-3xl mx-auto px-4 md:px-6 pb-4 pt-1">
       {isRecording ? (
-        <div className="flex items-center justify-between gap-3 p-2 pl-3 rounded-full border border-danger-border bg-surface shadow-panel">
-          <div className="flex items-center gap-3 min-w-0">
-            <span className="relative flex w-3 h-3 shrink-0" aria-hidden="true">
-              <span className="absolute inset-0 rounded-full bg-danger opacity-60 motion-safe:animate-ping" />
-              <span className="relative w-3 h-3 rounded-full bg-danger" />
-            </span>
-            <span className="font-bold text-heading tabular-nums">{formatTime(recordingTime)}</span>
-            <span className="text-sm text-muted truncate">Recording… (up to 30 s)</span>
+        <>
+          <div className="flex items-center justify-between gap-3 p-2 pl-3 rounded-full border border-danger-border bg-surface shadow-panel">
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="relative flex w-3 h-3 shrink-0" aria-hidden="true">
+                <span className="absolute inset-0 rounded-full bg-danger opacity-60 motion-safe:animate-ping" />
+                <span className="relative w-3 h-3 rounded-full bg-danger" />
+              </span>
+              <span className="font-bold text-heading tabular-nums">{formatTime(recordingTime)}</span>
+              <span className="text-sm text-muted truncate">Recording… (up to 30 s)</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={cancelRecording}
+                className="h-10 px-4 text-sm font-semibold rounded-full text-label hover:bg-nav-hover transition-colors focus-ring"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={stopRecording}
+                className="h-10 px-4 rounded-full bg-primary hover:bg-primary-hover text-on-primary text-sm font-bold transition-colors focus-ring"
+              >
+                Stop &amp; transcribe
+              </button>
+            </div>
           </div>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={cancelRecording}
-              className="h-10 px-4 text-sm font-semibold rounded-full text-label hover:bg-nav-hover transition-colors focus-ring"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={stopRecording}
-              className="h-10 px-4 rounded-full bg-primary hover:bg-primary-hover text-on-primary text-sm font-bold transition-colors focus-ring"
-            >
-              Stop &amp; transcribe
-            </button>
+          <div className="mt-2 flex items-center justify-center gap-2 text-[11px] text-muted">
+            <span id="voice-language-label">Spoken language</span>
+            <div role="radiogroup" aria-labelledby="voice-language-label" className="flex items-center p-0.5 rounded-full bg-nav-hover">
+              {VOICE_LANGUAGES.map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  role="radio"
+                  aria-checked={voiceLanguage === value}
+                  onClick={() => chooseVoiceLanguage(value)}
+                  className={`h-6 px-2.5 rounded-full text-[11px] font-semibold transition-colors focus-ring ${
+                    voiceLanguage === value ? "bg-surface text-heading shadow-sm" : "text-muted hover:text-heading"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
+        </>
       ) : (
         <form onSubmit={handleSubmit}>
           <div className="flex items-center gap-1.5 p-1.5 pl-4 rounded-full border border-border bg-surface shadow-panel transition-[border-color,box-shadow] focus-within:border-primary focus-within:shadow-[var(--focus-ring)]">

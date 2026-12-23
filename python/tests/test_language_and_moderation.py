@@ -104,3 +104,26 @@ def test_moderation_reports_language_and_canonical_word():
     result = check_message("fucked up kutta")
     assert result["flagged"] and result["language"] == "mixed"
     assert "fuck" in result["matches"] and "kutta" in result["matches"]
+
+
+# ---------------------------------------------------------------- voice language
+from transcribe import choose_language, prefers_urdu
+
+
+def test_voice_language_leans_english_by_default():
+    # Accented English is often half-detected as Urdu/Hindi: still English.
+    assert choose_language({"en": 0.4, "ur": 0.35, "hi": 0.15}) == "en"
+    assert choose_language({"en": 0.1, "ur": 0.7, "hi": 0.1}) == "ur"
+
+
+def test_voice_language_follows_a_roman_urdu_chat():
+    mixed = {"en": 0.4, "ur": 0.35, "hi": 0.15}
+    assert choose_language(mixed, prefer_urdu=True) == "ur"
+    assert choose_language({"en": 0.8, "ur": 0.1}, prefer_urdu=True) == "en"
+
+
+def test_prefers_urdu_reads_the_chat_text():
+    assert prefers_urdu("admission ke liye kaun se documents chahiye?\nfee kitni hai")
+    assert not prefers_urdu("What documents are required for admission?")
+    assert not prefers_urdu("")
+    assert not prefers_urdu(None)

@@ -19,7 +19,7 @@ import { useElapsed } from "../../hooks/useElapsed";
 import {
   loadChat, sendMessage, messageKey, isEscalated, patchMessage, type ChatMessage,
 } from "../../redux/slices/chatSlice";
-import { apiTranscribe } from "../../api/chat";
+import { apiTranscribe, VoiceLanguage } from "../../api/chat";
 import { errorMessage } from "../../api/client";
 import { apiRateReply } from "../../api/question";
 import { TypingIndicator } from "../../components/TypingIndicator";
@@ -36,6 +36,9 @@ import type { AppDispatch, RootState } from "../../redux/store";
 const MAX_PROMPT_CHARS = 4000;
 const MAX_RECORDING_SECONDS = 30;
 const MIN_RECORDING_SECONDS = 2;
+const VOICE_LANGUAGES: [VoiceLanguage, string][] = [["auto", "Auto"], ["en", "English"], ["ur", "Urdu"]];
+// The spoken language picked last, kept while the app is open.
+let lastVoiceLanguage: VoiceLanguage = "auto";
 const MAX_AUDIO_BYTES = 5 * 1024 * 1024;
 
 // Starter questions on an empty chat: the same four as the web's student chat.
@@ -113,6 +116,14 @@ export default function ChatScreen({ route, navigation }: any) {
   const [seconds, setSeconds] = useState(0);
   const [transcribeStart, setTranscribeStart] = useState<number | null>(null);
   const transcribeSeconds = useElapsed(transcribeStart);
+  const [voiceLanguage, setVoiceLanguage] = useState<VoiceLanguage>(lastVoiceLanguage);
+  // Read when the recording stops (also by the 30 s auto-stop timer).
+  const voiceLanguageRef = useRef(voiceLanguage);
+  const chooseVoiceLanguage = (value: VoiceLanguage) => {
+    lastVoiceLanguage = value;
+    voiceLanguageRef.current = value;
+    setVoiceLanguage(value);
+  };
   // Thumbs being saved, by message index.
   const [rating, setRating] = useState<Record<number, "up" | "down">>({});
   // "Register a complaint": the message whose sheet is open, and the outcome
@@ -209,7 +220,7 @@ export default function ChatScreen({ route, navigation }: any) {
       setTranscribeStart(Date.now());
       // The HIGH_QUALITY preset records AAC in an .m4a container on both platforms.
       const size = info.exists ? info.size : Math.floor((b64.length * 3) / 4);
-      const { data } = await apiTranscribe(`data:audio/m4a;base64,${b64}`, duration, size);
+      const { data } = await apiTranscribe(`data:audio/m4a;base64,${b64}`, duration, size, voiceLanguageRef.current, chatId);
       if (!mountedRef.current) return;
       const heard = String(data?.transcription || "").trim();
       if (heard) {
@@ -496,24 +507,42 @@ export default function ChatScreen({ route, navigation }: any) {
       {/* Composer: one rounded field with the mic and send buttons inside. */}
       <View style={{ paddingHorizontal: 12, paddingTop: 6, paddingBottom: 8 + insets.bottom, backgroundColor: C.bg }}>
         {recState === "recording" ? (
-          <View style={{
-            flexDirection: "row", alignItems: "center", gap: 10, padding: 6, paddingLeft: 14,
-            borderRadius: 28, borderWidth: 1, borderColor: C.dangerBorder, backgroundColor: C.surface,
-          }}>
-            <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: C.danger }} />
-            <Text style={{ color: C.heading, fontWeight: "800", fontVariant: ["tabular-nums"] }}>
-              0:{String(seconds).padStart(2, "0")}
-            </Text>
-            <Text style={{ color: C.muted, fontSize: 12.5, flex: 1 }} numberOfLines={1}>Recording… (up to 30 s)</Text>
-            <Pressable onPress={() => stopRec(false)} accessibilityRole="button" accessibilityLabel="Cancel recording"
-              style={{ width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" }}>
-              <X color={C.label} size={19} />
-            </Pressable>
-            <Pressable onPress={() => stopRec(true)} accessibilityRole="button" accessibilityLabel="Stop and transcribe"
-              style={{ height: 40, paddingHorizontal: 16, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: C.primary }}>
-              <Text style={{ color: C.onPrimary, fontWeight: "800", fontSize: 13 }}>Done</Text>
-            </Pressable>
-          </View>
+          <>
+            <View style={{
+              flexDirection: "row", alignItems: "center", gap: 10, padding: 6, paddingLeft: 14,
+              borderRadius: 28, borderWidth: 1, borderColor: C.dangerBorder, backgroundColor: C.surface,
+            }}>
+              <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: C.danger }} />
+              <Text style={{ color: C.heading, fontWeight: "800", fontVariant: ["tabular-nums"] }}>
+                0:{String(seconds).padStart(2, "0")}
+              </Text>
+              <Text style={{ color: C.muted, fontSize: 12.5, flex: 1 }} numberOfLines={1}>Recording… (up to 30 s)</Text>
+              <Pressable onPress={() => stopRec(false)} accessibilityRole="button" accessibilityLabel="Cancel recording"
+                style={{ width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" }}>
+                <X color={C.label} size={19} />
+              </Pressable>
+              <Pressable onPress={() => stopRec(true)} accessibilityRole="button" accessibilityLabel="Stop and transcribe"
+                style={{ height: 40, paddingHorizontal: 16, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: C.primary }}>
+                <Text style={{ color: C.onPrimary, fontWeight: "800", fontSize: 13 }}>Done</Text>
+              </Pressable>
+            </View>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, marginTop: 8 }}>
+              <Text style={{ color: C.muted, fontSize: 11.5 }}>Spoken language</Text>
+              <View accessibilityRole="radiogroup" style={{ flexDirection: "row", padding: 2, borderRadius: 14, backgroundColor: C.navHover }}>
+                {VOICE_LANGUAGES.map(([value, label]) => {
+                  const on = voiceLanguage === value;
+                  return (
+                    <Pressable key={value} onPress={() => chooseVoiceLanguage(value)}
+                      accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`Spoken language: ${label}`}
+                      hitSlop={6}
+                      style={{ height: 26, paddingHorizontal: 11, borderRadius: 12, justifyContent: "center", backgroundColor: on ? C.surface : "transparent" }}>
+                      <Text style={{ color: on ? C.heading : C.muted, fontSize: 11.5, fontWeight: "700" }}>{label}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+          </>
         ) : (
           <View style={{
             flexDirection: "row", alignItems: "flex-end", gap: 4, padding: 5, paddingLeft: 16,

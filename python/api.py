@@ -434,9 +434,12 @@ def _read_upload(file: UploadFile, max_bytes: int, what: str) -> bytes:
 def transcribe(
     file: UploadFile = File(...),
     language: Optional[str] = Form(None),
+    context: Optional[str] = Form(None, max_length=MAX_TEXT_CHARS),
 ):
     """Transcribe an uploaded audio file with local Whisper.
 
+    `language` is the student's choice ("en" / "ur"); without it, `context`
+    (their recent messages in the chat) can tilt detection towards Urdu.
     Accepts webm / wav / mp3 / ogg / m4a. The audio is written to a temp
     file because faster-whisper reads from disk (it shells out to ffmpeg
     under the hood for non-WAV formats).
@@ -459,7 +462,7 @@ def transcribe(
     try:
         with os.fdopen(fd, "wb") as fh:
             fh.write(content)
-        result = transcribe_audio(tmp_path, language=language)
+        result = transcribe_audio(tmp_path, language=language, context=context)
     finally:
         try:
             os.remove(tmp_path)

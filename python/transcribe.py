@@ -23,6 +23,7 @@ import threading      # Guards the one-time Whisper model load against concurren
 from typing import Optional  # For using Optional type hint for the language parameter
 
 import config         # Local application configuration for Whisper model parameters
+from language_detect import detect_language  # Is the student's recent chat text Roman Urdu?
 
 
 
@@ -80,13 +81,27 @@ def has_non_latin_script(text: str) -> bool:
     return bool(_NON_LATIN_RE.search(text or ""))
 
 
-def choose_language(probs: dict) -> str:
-    """'en' or 'ur' from Whisper's language probabilities."""
+def choose_language(probs: dict, prefer_urdu: bool = False) -> str:
+    """'en' or 'ur' from Whisper's language probabilities.
+
+    `prefer_urdu` (the student has been writing Roman Urdu in this chat)
+    picks Urdu whenever it is at least as likely as English, so mixed
+    speech like "BS CS ki fee kitni hai" isn't forced into English.
+    """
     english = probs.get("en", 0.0)
     urdu = sum(probs.get(code, 0.0) for code in URDU_CODES)
+    if prefer_urdu:
+        return "ur" if urdu >= english else "en"
     if urdu >= URDU_MIN_PROB and english < ENGLISH_MAX_PROB_FOR_URDU:
         return "ur"
     return "en"
+
+
+def prefers_urdu(context: Optional[str]) -> bool:
+    """Is the student's recent chat text Roman Urdu (or mixed)?"""
+    if not (context or "").strip():
+        return False
+    return detect_language(context)["language"] in ("roman_urdu", "mixed", "ur", "hi")
 
 
 # Last-resort letter mapping when the LLM can't transliterate (rough, but
@@ -134,11 +149,13 @@ def to_roman_urdu(text: str) -> str:
     return _rough_transliterate(text)
 
 
-def transcribe_audio(file_path: str, language: Optional[str] = None) -> dict:
+def transcribe_audio(file_path: str, language: Optional[str] = None, context: Optional[str] = None) -> dict:
     """Transcribe an audio file into English or Roman Urdu (Latin letters).
 
-    `language` ("en" or "ur") skips detection. Returns `language` as "en" or
-    "ur" (the latter meaning the text is Roman Urdu).
+    `language` ("en" or "ur", the student's choice) skips detection.
+    Otherwise `context` (the student's recent messages in the chat) can tilt
+    detection towards Urdu. Returns `language` as "en" or "ur" (the latter
+    meaning the text is Roman Urdu).
     """
     if not os.path.exists(file_path):
         return {
@@ -158,7 +175,7 @@ def transcribe_audio(file_path: str, language: Optional[str] = None) -> dict:
         if language not in ("en", "ur"):
             try:
                 _, _, all_probs = model.detect_language(audio, vad_filter=True)
-                language = choose_language(dict(all_probs))
+                language = choose_language(dict(all_probs), prefer_urdu=prefers_urdu(context))
             except Exception as exc:  # e.g. only silence — let transcription report it
                 print(f"  Whisper language detection failed ({type(exc).__name__}); assuming English")
                 language = "en"

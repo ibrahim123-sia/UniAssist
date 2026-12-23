@@ -314,3 +314,42 @@ describe("guest chat", () => {
     assert.equal(statuses[10], 429);
   });
 });
+
+describe("voice transcription language", () => {
+  const audioUrl = `data:audio/webm;base64,${Buffer.alloc(4096, 1).toString("base64")}`;
+  const onTranscribe = () =>
+    fetchMock.on("POST", (c) => c.url === `${PYTHON}/transcribe`, () => json({ text: "fee kitni hai", language: "ur", duration: 2 }));
+  const sent = () => fetchMock.calls.find((c) => c.url === `${PYTHON}/transcribe`).body;
+
+  test("the language the student picked goes to Whisper", async () => {
+    onTranscribe();
+    const res = await http.post("/api/message/transcribe", { token: student.token }).send({ audioUrl, language: "ur" });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.body.transcription, "fee kitni hai");
+    assert.equal(sent().get("language"), "ur");
+    assert.equal(sent().get("context"), null);
+  });
+
+  test("on auto, the student's recent messages in that chat go along as context", async () => {
+    const chat = await createChat(student.user, {
+      messages: [
+        { role: "user", content: "admission ke liye kya chahiye", timestamp: 1 },
+        { role: "assistant", content: "Matric aur Intermediate ke documents.", timestamp: 2 },
+      ],
+    });
+    onTranscribe();
+    const res = await http.post("/api/message/transcribe", { token: student.token }).send({ audioUrl, language: "auto", chatId: String(chat._id) });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(sent().get("language"), null);
+    assert.equal(sent().get("context"), "admission ke liye kya chahiye");
+  });
+
+  test("someone else's chat gives no context", async () => {
+    const other = await login("student");
+    const chat = await createChat(other.user, { messages: [{ role: "user", content: "meri fee kitni hai", timestamp: 1 }] });
+    onTranscribe();
+    const res = await http.post("/api/message/transcribe", { token: student.token }).send({ audioUrl, chatId: String(chat._id) });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(sent().get("context"), null);
+  });
+});

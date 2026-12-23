@@ -253,12 +253,29 @@ export const emailMessageController = async (req, res) => {
   }
 };
 
+// The language the student picked for a voice message ("auto" otherwise).
+const SPOKEN_LANGUAGES = ["en", "ur"];
+
+// The student's last few messages in the chat: on "auto", the AI service
+// leans towards Urdu for someone who has been writing Roman Urdu.
+const recentUserText = (chat) =>
+  (chat?.messages || [])
+    .filter((m) => m.role === "user" && typeof m.content === "string")
+    .slice(-4)
+    .map((m) => m.content)
+    .join("\n")
+    .slice(-1500);
+
 // Shared by voice + transcribe: decode, validate, run Whisper.
-async function transcribeRequestAudio(audioUrl) {
+async function transcribeRequestAudio(audioUrl, { language, chat } = {}) {
   const decoded = decodeAudioDataUrl(audioUrl);
   if (decoded.error) return { status: 400, message: decoded.error };
 
-  const transcription = await transcribeWithPython(decoded.buffer, decoded.extension);
+  const transcription = await transcribeWithPython(
+    decoded.buffer,
+    decoded.extension,
+    SPOKEN_LANGUAGES.includes(language) ? { language } : { context: recentUserText(chat) }
+  );
   if (!transcription.success) {
     console.error("Transcription failed:", transcription.error);
     return {
@@ -276,14 +293,14 @@ async function transcribeRequestAudio(audioUrl) {
 export const voiceMessageController = async (req, res) => {
   try {
     const userId = req.user._id;
-    const { chatId, audioUrl, duration, fileSize } = req.body ?? {};
+    const { chatId, audioUrl, duration, fileSize, language } = req.body ?? {};
 
     const chat = await findUserChat(userId, chatId);
     if (!chat) {
       return res.status(404).json({ success: false, message: "Chat not found" });
     }
 
-    const result = await transcribeRequestAudio(audioUrl);
+    const result = await transcribeRequestAudio(audioUrl, { language, chat });
     if (!result.text) {
       return res.status(result.status).json({ success: false, message: result.message });
     }
@@ -348,7 +365,10 @@ export const voiceMessageController = async (req, res) => {
 // user can edit it before actually sending.
 export const transcribeMessageController = async (req, res) => {
   try {
-    const result = await transcribeRequestAudio(req.body?.audioUrl);
+    const { audioUrl, language, chatId } = req.body ?? {};
+    // The chat is only read for its language (an unknown id just means no hint).
+    const chat = SPOKEN_LANGUAGES.includes(language) ? null : await findUserChat(req.user._id, chatId)?.select("messages").lean();
+    const result = await transcribeRequestAudio(audioUrl, { language, chat });
     if (!result.text) {
       return res.status(result.status).json({ success: false, message: result.message });
     }

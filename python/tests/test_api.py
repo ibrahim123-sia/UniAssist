@@ -212,3 +212,20 @@ def test_profile_basics_reach_the_rag_prompt(client, fake_rag):
     r = client.post("/ask", headers=HEADERS, json={"question": "fee for my program?", "user_id": "b" * 24, "profile": "Program: BSCS"})
     assert r.status_code == 200
     assert fake_rag["calls"][0]["profile"] == "Program: BSCS"
+
+
+# ---------------------------------------------------------------- transcribe
+def test_transcribe_passes_the_chosen_language_and_chat_context(client, monkeypatch):
+    calls = []
+
+    def fake_transcribe(path, language=None, context=None):
+        calls.append({"language": language, "context": context})
+        return {"success": True, "text": "fee kitni hai", "language": "ur", "duration": 2.0, "service": "whisper", "error": None}
+
+    monkeypatch.setattr(api, "transcribe_audio", fake_transcribe)
+    audio = ("q.wav", b"RIFF" + b"\0" * 2000, "audio/wav")
+    r = client.post("/transcribe", headers=HEADERS, files={"file": audio}, data={"language": "ur"})
+    assert r.status_code == 200 and r.json()["text"] == "fee kitni hai"
+    r = client.post("/transcribe", headers=HEADERS, files={"file": audio}, data={"context": "fee kitni hai"})
+    assert r.status_code == 200
+    assert calls == [{"language": "ur", "context": None}, {"language": None, "context": "fee kitni hai"}]

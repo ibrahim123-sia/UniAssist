@@ -306,12 +306,16 @@ export function decodeAudioDataUrl(audioUrl) {
   return { buffer, extension };
 }
 
-// Forward audio to Python /transcribe (local faster-whisper). Never throws:
-// returns { success, text } or { success: false, error }.
-export async function transcribeWithPython(buffer, extension) {
+// Forward audio to Python /transcribe (local faster-whisper). `language` is
+// the student's choice ("en" / "ur"); without it `context` (their recent
+// messages) lets the AI service lean towards Urdu. Never throws: returns
+// { success, text } or { success: false, error }.
+export async function transcribeWithPython(buffer, extension, { language, context } = {}) {
   try {
     const form = new FormData();
     form.append("file", new Blob([buffer]), `audio.${extension}`);
+    if (language) form.append("language", language);
+    if (context) form.append("context", context);
 
     const response = await fetch(`${PYTHON_BACKEND_URL}/transcribe`, {
       method: "POST",
