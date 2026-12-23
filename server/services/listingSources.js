@@ -368,7 +368,8 @@ const PROVIDERS = {
         .join("\n\n");
       return {
         externalId: tag(item, "atom:id") || link || title,
-        title: `Erasmus Mundus: ${title}`.slice(0, 200),
+        // Many programme names already start with "Erasmus Mundus".
+        title: (/^Erasmus Mundus\b/i.test(title) ? title : `Erasmus Mundus: ${title}`).slice(0, 200),
         organization: "Erasmus Mundus (European Union)",
         locations: ["Europe"],
         location: "Europe (multiple countries)",

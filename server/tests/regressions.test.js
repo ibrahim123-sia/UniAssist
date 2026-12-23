@@ -131,7 +131,7 @@ describe("listings", () => {
     const item = (id, title, link) =>
       `<item><title>${title}</title><atom:id>https://www.eacea.ec.europa.eu/node/${id}</atom:id><link>${link}</link><category domain="Studies">Computing</category></item>`;
     fetchMock.on("GET", /eacea\.ec\.europa\.eu\/node\/253\/rss_en/, () =>
-      new Response(`<rss><channel>${item(1, "Alive Programme", "https://alive.example.eu/")}${item(2, "Dead Programme", "https://dead.example.eu/")}</channel></rss>`, { status: 200 })
+      new Response(`<rss><channel>${item(1, "Alive Programme", "https://alive.example.eu/")}${item(2, "Dead Programme", "https://dead.example.eu/")}${item(3, "Erasmus Mundus Master in Nanoscience", "https://alive.example.eu/nano")}</channel></rss>`, { status: 200 })
     );
     fetchMock.on("GET", /alive\.example\.eu/, () => new Response("ok", { status: 200 }));
     // dead.example.eu has no handler: the request fails like an unreachable site.
@@ -142,6 +142,8 @@ describe("listings", () => {
     assert.equal(byTitle["Erasmus Mundus: Alive Programme"].sourceUrl, "https://alive.example.eu/");
     assert.match(byTitle["Erasmus Mundus: Dead Programme"].sourceUrl, /erasmus-mundus-catalogue_en#dead-programme$/);
     assert.equal(byTitle["Erasmus Mundus: Dead Programme"].applyUrl, byTitle["Erasmus Mundus: Dead Programme"].sourceUrl);
+    // A name that already starts with "Erasmus Mundus" isn't prefixed twice.
+    assert.ok(byTitle["Erasmus Mundus Master in Nanoscience"]);
   });
 
   test("an iCal feed adds upcoming events", async () => {
