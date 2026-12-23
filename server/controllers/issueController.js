@@ -632,7 +632,8 @@ const notifyDeptStaffOthers = async (issue, currentUserId, payload) => {
     isBlocked: false,
     _id: { $ne: currentUserId },
   });
-  for (const s of others) notify(s, payload).catch(() => {});
+  // In-app only: the colleagues just need to see it in their inbox.
+  for (const s of others) notify(s, { ...payload, sendEmail: false }).catch(() => {});
 };
 
 // ---------------------------------------------------------------------------
@@ -964,6 +965,7 @@ export const assignIssue = async (req, res) => {
           issueId: issue._id,
           message: `${req.user.name} reassigned "${issue.title}"`,
           link: `/staff/issues/${issue._id}`,
+          sendEmail: false,
         }).catch(() => {});
       }
     }

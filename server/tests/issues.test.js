@@ -121,8 +121,10 @@ describe("staff workflow", () => {
     await waitFor(() => Notification.exists({ userId: student.user._id, issueId: issue._id, type: "issue_status_changed" }));
     await waitFor(() => mailbox.to(student.user.email).length === 1);
     assert.match(mailbox.to(student.user.email)[0].subject, /In Progress/);
-    // Colleagues hear about it too.
+    // Colleagues hear about it too, in the app only (no email).
     await waitFor(() => Notification.exists({ userId: staffA2.user._id, issueId: issue._id }));
+    await new Promise((r) => setTimeout(r, 100));
+    assert.ok(!mailbox.to(staffA2.user.email).some((m) => /marked .* as In Progress/.test(m.subject)));
   });
 
   test("status validation: unknown status, Rejected without a reason, other department", async () => {
@@ -173,6 +175,10 @@ describe("staff workflow", () => {
     const unassign = await http.patch(url, { token: staffA.token }).send({ assigneeId: null });
     assert.equal(unassign.status, 200);
     assert.equal(unassign.body.issue.assignedTo, null);
+    // The previous assignee is told in the app only, not by email.
+    await waitFor(async () => (await Notification.countDocuments({ userId: staffA2.user._id, issueId: issue._id, type: "issue_assigned" })) === 2);
+    await new Promise((r) => setTimeout(r, 100));
+    assert.ok(!mailbox.to(staffA2.user.email).some((m) => /reassigned/.test(m.subject)));
   });
 
   test("edit conflict: a stale expectedUpdatedAt → 409 VERSION_CONFLICT naming who changed it", async () => {
