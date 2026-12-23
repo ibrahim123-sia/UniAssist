@@ -49,6 +49,7 @@ server/uploads/
 # Internal docs / FYP working notes
 doc/
 docs/
+pre-docs/
 
 # Python
 venv/

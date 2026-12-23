@@ -9,7 +9,7 @@
 A Retrieval-Augmented Generation chatbot with voice and Roman-Urdu support, an issue tracker with a staff department portal, and an admin panel with a vector knowledge-base manager — on the web and on mobile.
 
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
-![Vite](https://img.shields.io/badge/Vite-7-646CFF?logo=vite&logoColor=white)
+![Vite](https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white)
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?logo=tailwindcss&logoColor=white)
 ![Node.js](https://img.shields.io/badge/Node.js-Express_5-339933?logo=node.js&logoColor=white)
 ![MongoDB](https://img.shields.io/badge/MongoDB-Mongoose-47A248?logo=mongodb&logoColor=white)
@@ -53,7 +53,7 @@ UniAssist puts every routine student interaction with the university behind one 
 
 ### 🤖 AI Assistant (RAG)
 - **Retrieval-Augmented Generation** grounded in scraped MAJU website content plus admin-uploaded documents — answers are drawn from retrieved context, and a relevance gate (`RAG_MIN_SCORE`) sends questions with no good match to the admins instead of the LLM. Each answer can show its sources.
-- **Hybrid retrieval**: semantic vector search (ChromaDB + `all-MiniLM-L6-v2` embeddings) merged with a TF-IDF keyword fallback so exact terms (fees, emails, course codes) are never missed.
+- **Hybrid retrieval**: semantic vector search (ChromaDB + `all-MiniLM-L6-v2` embeddings) always merged with an IDF-weighted keyword search so exact terms (fees, emails, course codes) are never missed, plus an English rewrite of Roman Urdu questions.
 - **Conversation memory**: the last few turns are forwarded to the LLM so follow-ups like *"and its fee?"* resolve correctly; elliptical questions also re-prepend the prior topic to the retrieval query.
 - **Multilingual output**: English, Roman Urdu, and mixed replies. A language detector picks the target, and a layered guard forces Latin-script Roman Urdu with Urdu (not Hindi) vocabulary.
 - **Voice input**: record a question, transcribe it locally with `faster-whisper` (self-hosted Whisper, no cloud STT), then review or send.
@@ -71,12 +71,12 @@ UniAssist puts every routine student interaction with the university behind one 
 
 ### 🛠️ Admin Panel
 - Dashboard with charts (recharts) for users, issues, and activity analytics.
-- **Vector knowledge-base manager**: browse, search, add, edit, and delete chunks, and upload PDF/DOCX/TXT documents that are auto-split, embedded, and indexed into ChromaDB — all secured behind admin-only JWT auth.
+- **Vector knowledge-base manager**: browse, search, add, edit, and delete chunks, and upload PDF/DOCX/TXT documents that are auto-split, embedded, and indexed into ChromaDB — admin-only: Node checks the admin's JWT and calls the AI service with the internal secret and the admin's id.
 - **Import from website**: paste a university URL and import a single page or crawl the whole site (with a page limit) straight into the chatbot's knowledge base, with live progress and a per-source list to re-import or remove.
 - **Jobs, scholarships & events from a link**: paste a job, scholarship or event page; it is scraped (LLM extraction, with an HTML / schema.org fallback) into an editable draft that the admin reviews and publishes for students. All three can also be added manually; events carry a date, time, venue, registration link and poster.
 - **Unanswered questions (human in the loop)**: questions the chatbot can't answer, and replies students mark 👎, land in the admin's Chatbot review tab. The admin's answer is added to the student's chat, notifies them and can be added to the knowledge base so the bot answers it next time. Similar questions (English or Roman Urdu) are grouped so one answer can go to everyone who asked.
 - **System health**: one page showing the status of the server, MongoDB, the AI service, each LLM provider, the knowledge base and email.
-- User management (view/update/block), staff account provisioning, and department CRUD.
+- User management (view, block / unblock; flags come from the chat moderation check), staff account provisioning, and department CRUD.
 - Audit logs, login-event history, and full chat-log inspection.
 
 ### 🎓 Student Extras
@@ -94,7 +94,7 @@ UniAssist puts every routine student interaction with the university behind one 
 
 | Role | Signs in on | What they can do |
 | --- | --- | --- |
-| **Guest** | Web | Chat with the assistant (text only); history kept for the session |
+| **Guest** | Web | Chat with the assistant (text only); history kept in server memory for up to 1 hour of inactivity (lost on a server restart) |
 | **Student** | Web + mobile | Chat with voice and email drafts, raise and track issues, register complaints from chat, rate replies (👎 sends the question to the admin), browse jobs, scholarships and events |
 | **Staff** | Web | Department dashboard, triage and reply to their department's issues, assign tickets, update status |
 | **Admin** | Web | Users, staff and departments, knowledge base, website import, listings and their sources, chatbot review, logs, health and email settings |
@@ -129,7 +129,7 @@ UniAssist puts every routine student interaction with the university behind one 
 
 | Layer | Technologies |
 | --- | --- |
-| **Web client** (`client/`) | React 19, Vite 7, Redux Toolkit, React Router 7, Tailwind CSS 4, recharts, axios, react-markdown, lucide-react |
+| **Web client** (`client/`) | React 19, Vite 8, Redux Toolkit, React Router 7, Tailwind CSS 4, recharts, axios, react-markdown, lucide-react |
 | **API server** (`server/`) | Node.js, Express 5, MongoDB (Mongoose), JWT auth, bcryptjs, multer uploads, nodemailer, express-rate-limit |
 | **AI service** (`python/`) | FastAPI, Uvicorn, ChromaDB, sentence-transformers (`all-MiniLM-L6-v2`), faster-whisper, Cloudflare Workers AI / Groq / Gemini or Ollama, BeautifulSoup scraper |
 | **Mobile** (`mobile/`) | Expo, React Native, React Navigation, Redux Toolkit + redux-persist |
@@ -162,7 +162,7 @@ UniAssist puts every routine student interaction with the university behind one 
 - Node.js 20.19+ (22 recommended) and npm
 - Python 3.12 (tested) and pip
 - MongoDB (local or Atlas connection string)
-- A Groq and/or Gemini API key for cloud inference (default), **or** [Ollama](https://ollama.com) with a model pulled (`ollama pull llama3.2:3b`) if you set `USE_LOCAL_LLM=true`
+- A Cloudflare Workers AI token (primary) and/or a Groq or Gemini API key for cloud inference (default), **or** [Ollama](https://ollama.com) with a model pulled (`ollama pull llama3.2:3b`) if you set `USE_LOCAL_LLM=true`
 - (Optional) `ffmpeg` on PATH for non-WAV voice transcription
 
 ### Installation
@@ -225,7 +225,7 @@ CLIENT_URL=http://localhost:5173
 # R2_ACCOUNT_ID=<cloudflare-account-id>
 # R2_ACCESS_KEY_ID=<r2-access-key>
 # R2_SECRET_ACCESS_KEY=<r2-secret>
-# R2_BUCKET=uniassist-uploads
+# R2_BUCKET=uniassist
 # R2_ENDPOINT=<optional, defaults to the account's R2 endpoint>
 ```
 
@@ -263,7 +263,7 @@ WHISPER_COMPUTE_TYPE=int8
 # R2_ACCOUNT_ID=<cloudflare-account-id>
 # R2_ACCESS_KEY_ID=<r2-access-key>
 # R2_SECRET_ACCESS_KEY=<r2-secret>
-# R2_BUCKET=uniassist-uploads
+# R2_BUCKET=uniassist
 ```
 
 </details>
@@ -340,8 +340,8 @@ Every push and pull request runs the [CI workflow](.github/workflows/ci.yml): se
 the web lint + build, the mobile type check and a Worker syntax check. No secrets are needed.
 
 ```bash
-cd server && npm test           # node:test + supertest + in-memory MongoDB (~120 tests)
-cd python && python -m pytest   # offline: LLMs, embeddings and ChromaDB are stubbed (~125 tests)
+cd server && npm test           # node:test + supertest + in-memory MongoDB (~155 tests)
+cd python && python -m pytest   # offline: LLMs, embeddings and ChromaDB are stubbed (~135 tests)
 ```
 
 **RAG evaluation** (`python/eval/`): a 183-question set (English, Roman Urdu, mixed, and 30 unanswerable)
@@ -361,8 +361,8 @@ Everything runs on Cloudflare; MongoDB stays on Atlas.
 | API server (`server/`) | Cloudflare Container `ApiServer` — `basic`, 1 GiB | `server/Dockerfile` |
 | AI service (`python/`) | Cloudflare Container `AiService` — `standard-1`, 4 GiB, models baked into the image | `python/Dockerfile` |
 | Front door | Worker `uniassist-api`: public `/uploads/*` → R2, `/uploads/issues/*` (private attachments) and everything else → API server; `/ai/*` → AI service, only for the API server (`INTERNAL_SECRET` header) | `cloudflare/` |
-| Files | R2 bucket `uniassist-uploads`: uploads + the knowledge-base snapshot | — |
-| Background jobs | Cron Trigger every hour → SLA escalation | `cloudflare/wrangler.jsonc` |
+| Files | R2 bucket `uniassist`: uploads + the knowledge-base snapshot | `cloudflare/wrangler.jsonc` |
+| Background jobs | Cron Trigger once a day (03:00 UTC) → SLA escalation, listing reminders and the job-feed sync | `cloudflare/wrangler.jsonc` |
 
 Container disks are wiped whenever a container sleeps or is redeployed, so:
 
@@ -376,7 +376,7 @@ Container disks are wiped whenever a container sleeps or is redeployed, so:
 # 1. Bucket + login (once)
 cd cloudflare && npm install
 npx wrangler login
-npx wrangler r2 bucket create uniassist-uploads
+npx wrangler r2 bucket create uniassist
 
 # 2. Edit cloudflare/wrangler.jsonc → vars: PUBLIC_URL, CLIENT_URL, R2_ACCOUNT_ID
 
@@ -444,9 +444,10 @@ UniAssist/
 ## 🔒 Security
 
 - **Roles enforced on the server**: protected routes check the JWT and the user's role (student / staff / admin); the mobile app also refuses non-student sign-ins.
-- **Rate limits** on sign-in, OTP and password-reset routes, keyed per IP and account.
+- **Rate limits** on sign-in (per IP and account, with a 5-try account lockout), OTP, password reset, chat, guest chat, voice, AI drafts and website import (18 limiters).
 - **Service-to-service calls** between Node and Python carry a shared `INTERNAL_SECRET`, compared in constant time.
-- **Uploads** are allow-listed by MIME type (PDF / images) with server-chosen extensions and size caps, and served with `nosniff`.
+- **Uploads** are allow-listed by MIME type and checked against the file's first bytes, with server-chosen names and size caps. Stored files (attachments, avatars, posters) are PDF / images; knowledge-base documents (PDF, DOCX, TXT) are processed in memory and not stored. Complaint attachments need a signed-in user allowed to see the issue.
+- **Security headers** (helmet): `nosniff`, no framing, HSTS, `Referrer-Policy: no-referrer`, no `X-Powered-By`.
 - **Website import and link scraping** fetch through an SSRF-safe client that only connects to public addresses (no private, loopback or link-local hosts).
 - **Secrets** stay in `.env` files (git-ignored) locally and in Worker secrets on Cloudflare — never in the repository.
 
