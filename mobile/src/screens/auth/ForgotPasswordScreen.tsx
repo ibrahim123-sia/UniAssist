@@ -53,7 +53,7 @@ export default function ForgotPasswordScreen({ navigation, route }: any) {
     try {
       await apiResetPassword(normalized, otp, password);
       Alert.alert("Password reset", "Sign in with your new password.");
-      navigation.navigate("Login");
+      navigation.popTo("Login");
     } catch (e: any) {
       const left = e?.response?.data?.attemptsRemaining;
       Alert.alert(
@@ -74,7 +74,7 @@ export default function ForgotPasswordScreen({ navigation, route }: any) {
       subtitle={step === "request"
         ? "Enter your MAJU student email and we'll send a reset code."
         : `Enter the code sent to ${normalized} and choose a new password.`}
-      onBack={() => navigation.navigate("Login")}
+      onBack={() => navigation.popTo("Login")}
     >
       {step === "request" ? (
         <>

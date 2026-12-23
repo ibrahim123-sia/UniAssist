@@ -54,7 +54,7 @@ export default function RegisterScreen({ navigation }: any) {
       subtitle="Sign up with your MAJU student email. We'll send a 6-digit code to confirm it's you."
       step={1}
       onBack={() => navigation.goBack()}
-      footer={<AuthSwitch text="Already have an account?" action="Sign in" onPress={() => navigation.navigate("Login")} />}
+      footer={<AuthSwitch text="Already have an account?" action="Sign in" onPress={() => navigation.popTo("Login")} />}
     >
       <Input label="Full name" icon={UserRound} value={name} onChangeText={setName} maxLength={80}
         placeholder="Ayesha Khan" autoComplete="name" />

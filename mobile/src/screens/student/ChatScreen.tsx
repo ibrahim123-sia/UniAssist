@@ -284,7 +284,7 @@ export default function ChatScreen({ route, navigation }: any) {
     if (r.status === "filed") dispatch(fetchMyIssues());
   };
 
-  const openMyIssues = () => navigation.navigate("StudentTabs", { screen: "Issues" });
+  const openMyIssues = () => navigation.popTo("StudentTabs", { screen: "Issues" });
 
   if (!chat) {
     return (

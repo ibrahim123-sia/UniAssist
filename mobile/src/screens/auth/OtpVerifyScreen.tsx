@@ -30,7 +30,7 @@ export default function OtpVerifyScreen({ navigation, route }: any) {
         const r = await dispatch(startSession({ token: data.token, user: data.user }));
         if (startSession.rejected.match(r)) {
           Alert.alert("Students only", r.payload || "This account can't be used in the mobile app.");
-          navigation.navigate("Login");
+          navigation.popTo("Login");
         }
         return;
       }
@@ -74,7 +74,7 @@ export default function OtpVerifyScreen({ navigation, route }: any) {
       title="Verify your email"
       subtitle={`Enter the 6-digit code sent to ${email}. It expires in 5 minutes, so check your spam folder too.`}
       step={2}
-      onBack={() => navigation.navigate("Login")}
+      onBack={() => navigation.popTo("Login")}
     >
       <TextInput
         value={otp} onChangeText={(v) => setOtp(v.replace(/\D/g, ""))}

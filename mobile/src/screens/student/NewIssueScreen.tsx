@@ -200,7 +200,7 @@ export default function NewIssueScreen({ navigation }: any) {
         </View>
         <Text style={{ color: C.muted, fontSize: 12, marginTop: 6, lineHeight: 17 }}>
           Not sure which department?{" "}
-          <Text style={{ color: C.link, fontWeight: "700" }} onPress={() => navigation.navigate("StudentTabs", { screen: "Chats" })}>
+          <Text style={{ color: C.link, fontWeight: "700" }} onPress={() => navigation.popTo("StudentTabs", { screen: "Chats" })}>
             Describe it in chat
           </Text>{" "}
           and UniAssist will suggest one and register it for you.

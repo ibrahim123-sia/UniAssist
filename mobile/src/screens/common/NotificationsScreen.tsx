@@ -44,7 +44,7 @@ export default function NotificationsScreen({ navigation }: any) {
     if (n.type === "question_answered") {
       const chatId = (String(n.link || "").match(/[?&]chat=([a-f0-9]{24})(?:&|$)/i) || [])[1];
       if (chatId) navigation.navigate("Chat", { id: chatId });
-      else navigation.navigate("StudentTabs", { screen: "Chats" });
+      else navigation.popTo("StudentTabs", { screen: "Chats" });
       return;
     }
     if (n.issueId) {
