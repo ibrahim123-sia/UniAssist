@@ -16,6 +16,8 @@ LLM backend is selected by `config.USE_LOCAL_LLM`:
 
 import re             # For regular expression operations in source matching and text cleanup
 import threading      # Guards lazy one-time initialization against concurrent requests
+import queue          # Jobs for the embedding thread (_embed_loop)
+from concurrent.futures import Future  # Result of a job on the embedding thread
 
 import ollama         # The Ollama library for local LLM inference
 
@@ -737,6 +739,47 @@ def _warm_llm():
 _init_lock = threading.Lock()
 
 
+# The embedding model is loaded and run on this one thread, which never exits.
+# With torch 2.16 on Windows, a thread that loaded the model crashes the whole
+# process (heap corruption, 0xc0000374) when it exits, and FastAPI's
+# threadpool retires idle request threads, so the service died a few seconds
+# after the first question that loaded the model. One thread also means one
+# encode at a time. A daemon thread, so it isn't joined (and doesn't exit)
+# at interpreter shutdown either.
+_embed_jobs = queue.Queue()
+
+
+def _embed_loop():
+    while True:
+        fn, args, kwargs, done = _embed_jobs.get()
+        try:
+            done.set_result(fn(*args, **kwargs))
+        except BaseException as exc:
+            done.set_exception(exc)
+
+
+threading.Thread(target=_embed_loop, name="embed", daemon=True).start()
+
+
+def _on_embed_thread(fn, *args, **kwargs):
+    done = Future()
+    _embed_jobs.put((fn, args, kwargs, done))
+    return done.result()
+
+
+class _EmbedThreadModel:
+    """The shared model; `encode` runs on the embedding thread."""
+
+    def __init__(self, model):
+        self._model = model
+
+    def encode(self, *args, **kwargs):
+        return _on_embed_thread(self._model.encode, *args, **kwargs)
+
+    def __getattr__(self, name):
+        return getattr(self._model, name)
+
+
 def get_embedding_model():
     """The process-wide SentenceTransformer, loaded once on first use.
 
@@ -748,9 +791,20 @@ def get_embedding_model():
     if _model is None:
         with _init_lock:
             if _model is None:
-                _model = database.get_embedding_model()
+                _model = _EmbedThreadModel(_on_embed_thread(database.get_embedding_model))
                 print(f"  Embedding model loaded: {config.EMBEDDING_MODEL}")
     return _model
+
+
+def preload():
+    """Load the knowledge base and embedding model in the background, so the
+    first question doesn't wait ~30-40s for them (api.py's startup)."""
+    def _load():
+        try:
+            _initialize()
+        except Exception as exc:
+            print(f"  Preload skipped: {exc}")
+    threading.Thread(target=_load, name="preload", daemon=True).start()
 
 
 def _initialize():

@@ -114,9 +114,11 @@ for _stream in (sys.stdout, sys.stderr):
 async def lifespan(_app):
     # Cloudflare containers start on a blank disk: bring back the knowledge
     # base from R2 before anything opens ChromaDB, and save unsaved changes
-    # on shutdown (no-ops without R2 settings — see kb_snapshot.py).
+    # on shutdown (no-ops without R2 settings — see kb_snapshot.py). Then
+    # load the KB + embedding model in the background for the first question.
     kb_snapshot.restore()
     kb_snapshot.start()
+    rag.preload()
     yield
     kb_snapshot.flush()
 
