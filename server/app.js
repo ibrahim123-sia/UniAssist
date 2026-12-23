@@ -1,5 +1,6 @@
 import express from "express";
 import cors from "cors";
+import helmet from "helmet";
 import { UPLOAD_ROOT } from "./middlewares/upload.js";
 import userRouter from "./routes/userRoutes.js";
 import chatRouter from "./routes/chatRoutes.js";
@@ -51,10 +52,18 @@ export function createApp() {
     })
   );
 
-  app.use((req, res, next) => {
-    res.set("X-Content-Type-Options", "nosniff");
-    next();
-  });
+  // Security headers: nosniff, no framing (clickjacking), HSTS, no referrer,
+  // no "X-Powered-By: Express". Resources may be loaded cross-origin, since
+  // the web app (another origin) shows avatars and event posters from
+  // /uploads. No CSP: this server returns JSON and files, not HTML pages.
+  app.use(
+    helmet({
+      contentSecurityPolicy: false,
+      crossOriginEmbedderPolicy: false,
+      crossOriginResourcePolicy: { policy: "cross-origin" },
+      referrerPolicy: { policy: "no-referrer" },
+    })
+  );
 
   // API replies are per-user, so no HTTP cache may keep them: a stored ETag
   // makes React Native's OkHttp add If-None-Match, the server answers 304 with

@@ -205,4 +205,13 @@ describe("CORS", () => {
     const res = await http.get("/");
     assert.equal(res.headers["x-content-type-options"], "nosniff");
   });
+
+  test("security headers: no framing, HSTS, no referrer, no X-Powered-By; uploads usable cross-origin", async () => {
+    const res = await http.get("/api/listings");
+    assert.equal(res.headers["x-frame-options"], "SAMEORIGIN");
+    assert.match(res.headers["strict-transport-security"], /max-age=\d+/);
+    assert.equal(res.headers["referrer-policy"], "no-referrer");
+    assert.equal(res.headers["cross-origin-resource-policy"], "cross-origin");
+    assert.equal(res.headers["x-powered-by"], undefined);
+  });
 });
