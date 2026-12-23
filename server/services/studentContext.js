@@ -12,6 +12,8 @@ import { detectListingQuery } from "./listingChat.js";
 const MAX_ISSUES = 10;
 const MAX_APPLICATIONS = 10;
 const MAX_SAVED = 10;
+// The AI service rejects a longer profile (MAX_PROFILE_CHARS in python/api.py).
+const MAX_PROFILE_CHARS = 8000;
 
 // Questions that are clearly about the student's own account or records
 // (English + Roman Urdu).
@@ -180,7 +182,7 @@ export function studentProfileText(user, records = null) {
     ...(saved.length ? saved : ["None."]),
     "",
     `Today: ${day(new Date())}`,
-  ].join("\n");
+  ].join("\n").slice(0, MAX_PROFILE_CHARS);
 }
 
 /** A plain summary used when the AI service can't answer. */

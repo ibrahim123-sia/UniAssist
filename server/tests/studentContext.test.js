@@ -7,7 +7,7 @@ import { api, login, createDepartment, createIssue, createChat } from "./helpers
 import { json } from "./helpers/fetchMock.js";
 import Application from "../models/Application.js";
 import UnansweredQuestion from "../models/UnansweredQuestion.js";
-import { isAboutStudent } from "../services/studentContext.js";
+import { isAboutStudent, studentProfileText } from "../services/studentContext.js";
 
 const { app, fetchMock } = await startApp();
 const http = api(app);
@@ -84,4 +84,11 @@ describe("questions about the student", () => {
     assert.match(ask.json.profile, /Program: BS Computer Science/);
     assert.doesNotMatch(ask.json.profile, /Google Classroom|Software Engineer|CGPA/);
   });
+});
+
+test("a very long record is cut to the AI service's 8000-character limit", () => {
+  const user = { role: "student", name: "Hira Baig", careerProfile: { skills: Array.from({ length: 2000 }, (_, i) => `skill${i}`) } };
+  const text = studentProfileText(user, { issues: [], applications: [], saved: [] });
+  assert.equal(text.length, 8000);
+  assert.match(text, /^ACCOUNT\n/);
 });
